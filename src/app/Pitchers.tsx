@@ -19,7 +19,7 @@ const last = (v: number | null) => v ?? 999;
 function order(list: PitcherSummary[], sort: Sort, range: Range, on: string) {
   // 시즌 성적은 가장 많이 던진 투수의 1/4도 안 되는 투수를 뒤로 보낸다
   const enough = Math.max(0, ...list.map((p) => p.season.outs)) / 4, thin = (p: PitcherSummary) => (sort === "season" && p.season.outs < enough ? 1 : 0);
-  const key = (p: PitcherSummary) => (sort === "season" ? last(p.season.era) : sort === "recent" ? last(p[range].era) : sort === "form" ? -(p.form?.pct ?? -1) : sort === "rest" ? -restOf(p.outings, on).d3 : 0);
+  const key = (p: PitcherSummary) => (sort === "season" ? last(p.season.era) : sort === "recent" ? last(p[range].era) : sort === "form" ? -(p.form?.pct ?? -1) : sort === "rest" ? -restOf(p.outings, on).d7 : 0);
   return [...list].sort((a, b) => thin(a) - thin(b) || key(a) - key(b) || last(a.season.era) - last(b.season.era) || a.name.localeCompare(b.name, "ko"));
 }
 export const inRange = (p: PitcherSummary, range: Range, index: Index) => (x: OutingCell) =>
@@ -54,7 +54,7 @@ export default function Pitchers({ index, team, teams, query, search, id, back }
     const p = data.players.find((x) => x.id === id);
     return p ? <PitcherDetail key={id} p={p} index={index} back={back} on={on} /> : <p className="empty">이번 시즌 등판 기록이 없는 투수예요.</p>;
   }
-  const sorts: [Sort, string][] = [["season", "시즌 ERA"], ["recent", "최근 ERA"], ["form", "폼"], ...(role === "불펜" ? [["rest", "3일 투구"] as [Sort, string]] : []), ["name", "이름"]];
+  const sorts: [Sort, string][] = [["season", "시즌 ERA"], ["recent", "최근 ERA"], ["form", "폼"], ...(role === "불펜" ? [["rest", "7일 투구"] as [Sort, string]] : []), ["name", "이름"]];
   const sr = index.series[team], row = (p: PitcherSummary) => <Row key={p.id} p={p} range={range} index={index} on={on} />;
   return (
     <>
@@ -81,26 +81,21 @@ export default function Pitchers({ index, team, teams, query, search, id, back }
         <p><b>ERA는 실제로 내준 점수, FIP는 투수 혼자 책임지는 삼진, 볼넷·사구, 홈런만으로 계산한 점수예요.</b> FIP가 ERA보다 훨씬 높으면 수비나 운의 도움을 받았을 수 있고, 훨씬 낮으면 그 반대일 수 있어요. 리그 평균이 ERA와 같아지도록 맞춘 값이에요.</p>
         <p><b>폼은 자기 자신과 비교한 값이에요.</b> 최근 등판(선발 5번, 불펜 10번)에서 내준 점수와 피OPS를 반씩 합쳐, 그 투수의 같은 길이 모든 구간과 줄 세워서 봅니다. 상위 10%면 아주 좋음, 하위 10%면 많이 주춤이에요. 선발은 10번, 불펜은 25번 이상 던져야 판단해요.</p>
         <p><b>최근 흐름은 예측이 아니라 기록이에요.</b> 2026시즌으로 확인해보니 시즌 성적에 최근 등판을 더해도 다음 등판을 더 잘 맞히지 못했고, 불펜 연투 때 성적도 평소와 비슷했어요.</p>
-        <p><b>휴식과 투구 수는 {day(on)} 경기 전 기준이에요.</b> 그날 이미 던졌으면 그 등판도 들어가요.</p>
+        <p><b>연투, 휴식, 7일 투구 수는 {day(on)} 경기 전 기준이에요.</b> 어제까지 이틀 연속 던졌으면 2연투예요. 당일 등판은 달력에만 나와요.</p>
       </section>
     </>
   );
 }
 
-export function Rest({ p, on }: { p: PitcherSummary; on: string }) {
-  const r = restOf(p.outings, on), span = calendar(p.outings, on), days = new Set(p.outings.map((x) => x.date).filter((d) => span.includes(d)));
-  return <span className="rest"><b className={r.tired ? "bad" : undefined}>{r.text}</b>{p.role === "불펜" && <> 3일 {r.d3}구, 7일 {r.d7}구, {CALENDAR}일 중 {days.size}번</>}</span>;
-}
-
 export const handTag = (p: PitcherSummary) => (p.hand && !/\([좌우]\)/.test(p.name) ? HAND[p.hand] : "");
 
 function Row({ p, range, index, on }: { p: PitcherSummary; range: Range; index: Index; on: string }) {
-  const l = p[range], s = p.season, saves = [s.s && `${s.s}세`, s.h && `${s.h}홀`].filter(Boolean).join(" ");
+  const l = p[range], s = p.season, rest = restOf(p.outings, on), saves = [s.s && `${s.s}세`, s.h && `${s.h}홀`].filter(Boolean).join(" ");
   return (
     <li><a className="row arm" href={`#p${p.id}`}>
-      <span className="who"><Logo team={p.team} /><b>{p.name}</b><small>{[handTag(p), p.role === "선발" ? `${s.w}승 ${s.l}패` : saves].filter(Boolean).join(" ")}</small></span>
+      <span className="who"><Logo team={p.team} /><b>{p.name}</b><small>{[handTag(p), p.role === "선발" ? `${s.w}승 ${s.l}패` : saves].filter(Boolean).join(" ")}</small><span className={rest.tired ? "rest tired" : "rest"}>{rest.text}</span></span>
       {p.role === "선발" ? <Starts list={p.outings.slice(-5)} on={inRange(p, range, index)} /> : <Calendar list={p.outings} days={calendar(p.outings, on)} on={inRange(p, range, index)} />}
-      <span className="flow pit-flow"><span>{p.streaks.map((x) => <b key={x.text} className={x.good ? "good" : "bad"}>{x.text}</b>)}</span><Rest p={p} on={on} /></span>
+      <span className="flow"><span>{p.streaks.map((x) => <b key={x.text} className={x.good ? "good" : "bad"}>{x.text}</b>)}</span>{p.role === "불펜" && <span className="rest">7일 {rest.d7}구</span>}</span>
       <span className="num ops"><small>최근</small>{era(l.era)}</span>
       <span className="num sea"><small>시즌 ERA</small>{era(s.era)}</span>
       <span className="num avg"><small>FIP</small>{era(s.fip)}</span>

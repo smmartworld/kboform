@@ -97,9 +97,9 @@ test("투수 성적, 흐름, 폼", () => {
 
 test("불펜 휴식과 연투", () => {
   const l = [["2026-08-01", 20], ["2026-08-04", 10], ["2026-08-05", 12]].map(([date, np]) => ({ date: date as string, np: np as number }));
-  assert.deepEqual(restOf(l, "2026-08-06"), { text: "어제까지 2일 연투", tired: true, d3: 22, d7: 42 });
+  assert.deepEqual(restOf(l, "2026-08-06"), { text: "2연투", tired: true, d3: 22, d7: 42 });
   assert.equal(restOf(l, "2026-08-08").text, "2일 휴식");
-  assert.equal(restOf(l, "2026-08-05").text, "오늘까지 2일 연투");
+  assert.equal(restOf(l, "2026-08-05").text, "어제 등판");
   assert.deepEqual([calendar(l, "2026-08-06").at(-1), calendar(l, "2026-08-05").at(-1), calendar(l, "2026-08-06").length], ["2026-08-05", "2026-08-05", 14]);
   assert.equal(baseDay("2026-10-12", "2026-12-22"), "2026-10-13");
   assert.equal(baseDay("2026-08-05", "2026-08-07"), "2026-08-07");

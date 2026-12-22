@@ -78,14 +78,14 @@ export function pitchStreaks(l: Outing[], role: Role): Streak[] {
 export const gap = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
 /** 쉬는 날을 세는 기준일. 시즌 중이면 오늘, 비시즌이거나 수집이 멈췄으면 마지막 경기 다음 날 */
 export const baseDay = (through: string, today: string) => (gap(today, through) >= 0 && gap(today, through) <= 7 ? today : new Date(Date.parse(through) + 864e5).toISOString().slice(0, 10));
-/** 기준일 아침에 본 휴식 상태. 기준일에 이미 던졌으면 그 등판까지 넣는다 */
+/** 기준일 경기 전에 본 상태. 연투와 투구 수 모두 기준일 전날까지만 센다 */
 export function restOf(l: { date: string; np: number }[], on: string) {
-  const days = [...new Set(l.map((x) => x.date))].sort().reverse(), last = gap(on, days[0]);
+  const past = l.filter((x) => x.date < on), days = [...new Set(past.map((x) => x.date))].sort().reverse();
   let row = 1;
   while (days[row] && gap(days[row - 1], days[row]) === 1) row++;
-  const thrown = (n: number) => l.filter((x) => gap(on, x.date) <= n).reduce((a, x) => a + x.np, 0);
-  const text = last === 0 ? (row > 1 ? `오늘까지 ${row}일 연투` : "오늘 등판") : last === 1 ? (row > 1 ? `어제까지 ${row}일 연투` : "어제 등판") : `${last - 1}일 휴식`;
-  return { text, tired: last <= 1 && row > 1, d3: thrown(3), d7: thrown(7) };
+  const last = days.length ? gap(on, days[0]) : 0, tired = last === 1 && row > 1;
+  const thrown = (n: number) => past.filter((x) => gap(on, x.date) <= n).reduce((a, x) => a + x.np, 0);
+  return { text: !days.length ? "오늘 첫 등판" : tired ? `${row}연투` : last === 1 ? "어제 등판" : `${last - 1}일 휴식`, tired, d3: thrown(3), d7: thrown(7) };
 }
 
 export const CALENDAR = 14;

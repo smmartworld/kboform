@@ -78,7 +78,10 @@ small { font-size: 12.5px; color: var(--sub); font-weight: 400; }
 .calendar i { align-self: stretch; height: 42px; font-size: 15px; } .calendar .sub { font-size: 12px; } .calendar i:empty { background: none; border: 1px solid var(--line); }
 .calendar.none { display: flex; align-items: center; min-height: 40px; font-size: 14px; color: var(--sub); }
 .calendar.big { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 4px; margin-top: 12px; } .calendar.big i { height: 50px; font-size: 16px; }
-.rest { white-space: nowrap; } .rest b { color: var(--ink); }
+.rest { white-space: nowrap; font-size: 13px; color: var(--sub); }
+.rest.tired { background: var(--k); color: #fff; font-weight: 600; border-radius: 5px; padding: 0 6px; }
+/* 연투·휴식은 이름 길이와 상관없이 늘 둘째 줄 */
+.row.arm .who { flex-wrap: wrap; align-content: center; row-gap: 1px; } .row.arm .who::after { content: ""; flex-basis: 100%; order: 1; } .row.arm .who .rest { order: 2; margin-left: 32px; }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
 .trio.four { grid-template-columns: repeat(4, 1fr); margin-top: 16px; }
 .trio dt { font-size: 13px; color: var(--sub); } .trio dd { font-size: 20px; font-weight: 700; letter-spacing: -.03em; }
@@ -218,7 +221,6 @@ ol { margin: 0; padding: 0; list-style: none; }
   .starts.big small { font-size: 11px; letter-spacing: -.04em; }
   .calendar { gap: 2px; } .calendar:not(.big) i { font-size: 12.5px; } .calendar:not(.big) .sub { font-size: 11px; } .calendar:not(.big) .sub em { display: none; } .starts .sub { flex-direction: column; align-items: center; }
   .trio dd { font-size: 17px; }
-  .pit-flow { flex-direction: column; gap: 2px; }
   .asof { display: none; }
   .seg button { font-size: 13.5px; }
   .matches { margin: 12px -16px 0; padding: 0 16px; }
