@@ -280,7 +280,8 @@ async function splitNames(changed: string[]) {
       try {
         if (!logs.has(key)) logs.set(key, load(key, date.slice(0, 4)));
         // 날짜, 상대, 구분, 결과, ERA1, TBF, IP, H, HR, BB, HBP, SO, R, ER
-        const same = (r: string[], x: PitRow) => r[0] === md && +r[5] === x[3] && toOuts(r[6]) === x[2] && +r[12] === x[5] && +r[13] === x[6];
+        const starts = g.pit!.find((x) => x[0] === row[0]) === row;
+        const same = (r: string[], x: PitRow) => r[0] === md && (r[2] === "선발") === starts && +r[5] === x[3] && toOuts(r[6]) === x[2] && +r[12] === x[5] && +r[13] === x[6];
         const found = (await logs.get(key)!).filter((p) => p.rows.some((r) => same(r, row)));
         if (found.length !== 1) { console.warn(`  ${id} ${row[1]} 동명이인을 나누지 못함`); continue; }
         row[1] = found[0].name;
