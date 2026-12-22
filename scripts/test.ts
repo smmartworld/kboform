@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { hitChance } from "../src/lib/hit.ts";
 import { atLeast, cellOf, classify, form, line, notes, rolling, short, streaks } from "../src/lib/stats.ts";
 import { assign, parseBox, parsePas, relayLines, toOuts } from "../src/lib/relay.ts";
+import { baseDay, innings, pitchForm, pitchStreaks, restOf, roleOf, toneOf, total } from "../src/lib/pitch.ts";
 import { attach, pitches } from "../src/lib/naver.ts";
-import type { Kind, PaRow, PitRow } from "../src/lib/types.ts";
+import type { Kind, Outing, PaRow, PitRow } from "../src/lib/types.ts";
 import { dates, finder, loadDay, loadOfficial, loadPlayers, seasons } from "./store.ts";
 
 test("결과 분류", () => {
@@ -76,6 +77,28 @@ test("투수 기록표: 이닝, 승패, 등판 순서대로 타석 나누기", (
   assert.equal(assign(pa, pit), true);
   assert.deepEqual(pa.map((r) => r[3]), ["이승현", "김재윤", "이승현", "이승현(좌)", "왕옌청", "왕옌청", "장유호"]);
   assert.equal(assign(pa.slice(1), pit), false);
+});
+
+const outing = (o: Partial<Outing>): Outing => ({ date: "2026-08-01", game: "g", opp: "LG", home: true, sp: false, outs: 3, np: 15, r: 0, er: 0, kinds: ["OUT", "OUT", "K"], ...o });
+test("투수 성적, 흐름, 폼", () => {
+  const t = total([outing({ outs: 14, r: 3, er: 2, dec: "승", sp: true, kinds: ["1B", "BB", "HBP", "HR", "K"] }), outing({ outs: 1 })]);
+  assert.equal(t.era, 3.6); assert.equal(t.whip, 0.6); assert.equal(t.w, 1); assert.equal(t.vs.bb, 2); // WHIP에 사구는 안 들어간다
+  assert.deepEqual([0, 1, 3, 14].map(innings), ["0", "⅓", "1", "4⅔"]);
+  assert.equal(roleOf([outing({ sp: true }), outing({ sp: true }), outing({}), outing({}), outing({})]), "불펜");
+  assert.deepEqual([{ sp: true, outs: 18, r: 4, er: 3 }, { sp: true, outs: 15, r: 0, er: 0 }, { sp: true, outs: 9, r: 5, er: 5 }, { r: 1 }].map((x) => toneOf(outing(x))), [1, 1, -2, -1]);
+  assert.deepEqual(pitchStreaks([outing({ r: 1 }), outing({}), outing({}), outing({})], "불펜").map((x) => x.text), ["3경기 연속 무실점"]);
+  const bad = outing({ r: 2, er: 2, kinds: ["HR", "1B", "OUT"] });
+  assert.equal(pitchForm([...Array(20).fill(bad), ...Array(10).fill(outing({}))], "불펜")!.tone, 2);
+  assert.equal(pitchForm([...Array(20).fill(outing({})), ...Array(10).fill(bad)], "불펜")!.tone, -2);
+});
+
+test("불펜 휴식과 연투", () => {
+  const l = [["2026-08-01", 20], ["2026-08-04", 10], ["2026-08-05", 12]].map(([date, np]) => ({ date: date as string, np: np as number }));
+  assert.deepEqual(restOf(l, "2026-08-06"), { text: "어제까지 2일 연투", tired: true, d3: 22, d7: 42 });
+  assert.equal(restOf(l, "2026-08-08").text, "2일 휴식");
+  assert.equal(restOf(l, "2026-08-05").text, "오늘까지 2일 연투");
+  assert.equal(baseDay("2026-10-12", "2026-12-22"), "2026-10-13");
+  assert.equal(baseDay("2026-08-05", "2026-08-07"), "2026-08-07");
 });
 
 test("네이버 구속·구종: 확실히 같은 타석에만 붙인다", () => {

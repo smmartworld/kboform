@@ -42,6 +42,25 @@ export interface Detail { pas: Pa[]; before: Line; curve: [string, number][]; no
 
 /** 경기 화면. 모든 값은 그 경기 전날까지의 기록으로 계산한다 */
 export interface Batter { id: string | null; name: string; strip: Cell[]; lately: string[]; streaks: Streak[]; ops: number | null; form: Form | null; hit: { pa: number; game: number } | null; hand: Line | null; sp: Line | null }
-export interface Side { team: string; confirmed: boolean; batters: Batter[]; recent: Line; hand: Line; against: { name: string; hand: Hand | null } | null }
+export interface Side { team: string; confirmed: boolean; batters: Batter[]; recent: Line; hand: Line; against: { name: string; hand: Hand | null; id: string | null } | null }
 export interface Match { id: string; time: string; state: Fixture["state"]; sides: [Side, Side] }
 export interface Schedule { days: { date: string; games: Match[] }[]; since: string }
+
+/** 투수 화면 */
+export type Role = "선발" | "불펜";
+export interface Outing {
+  date: string; game: string; opp: string; home: boolean; sp: boolean; outs: number; np: number; r: number; er: number; dec?: string;
+  /** 상대한 타석 결과. 오래된 순 */
+  kinds: Kind[];
+}
+/** 화면에 띠로 보여주는 등판 한 칸 */
+export type OutingCell = Omit<Outing, "kinds" | "game"> & { k: number };
+export interface PitchLine { g: number; gs: number; outs: number; r: number; er: number; np: number; w: number; l: number; s: number; h: number; vs: Line; era: number | null; whip: number | null }
+export interface PitcherSummary {
+  id: string; name: string; hand: Hand | null; team: string; role: Role; season: PitchLine; recent: PitchLine; week: PitchLine; series: PitchLine;
+  outings: OutingCell[]; streaks: Streak[]; form: Form | null; last: string;
+}
+export interface PitcherIndex { missing: number; players: PitcherSummary[] }
+/** 상대한 타자의 타석. 오래된 순 */
+export interface Faced { inn: number; batter: string; bat: "L" | "R" | null; text: string; bases: number; outs: number; pitches: number }
+export interface PitcherDetail { log: { game: string; pas: Faced[] }[]; vsL: Line; vsR: Line; unknown: number; notes: string[] }

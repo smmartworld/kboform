@@ -5,6 +5,7 @@ import type { Index, Line, Summary } from "@/lib/types";
 import { TEAMS } from "@/lib/types";
 import Detail from "./Detail";
 import Games from "./Games";
+import Pitchers from "./Pitchers";
 import { day, Flow, FormTag, Logo, rate, Strip } from "./ui";
 
 type Sort = "recent" | "form" | "season" | "order" | "name";
@@ -49,11 +50,12 @@ export default function App({ index }: { index: Index }) {
   }, []);
   const [page, date, game, bat] = (hash ?? "").split("/");
   const player = index.players.find((p) => p.id === page) ?? null;
-  const view = player ? player.id : page === "batters" ? "batters" : "games"; // 첫 화면은 경기
+  const pitcher = /^p\d+$/.test(page) ? page.slice(1) : "";
+  const view = player ? player.id : pitcher ? page : page === "batters" || page === "pitchers" ? page : "games"; // 첫 화면은 경기
   useEffect(() => { scrollTo(0, scroll.current[view] ?? 0); }, [view]);
 
   const [from, setFrom] = useState("batters"); // 선수 링크로 바로 들어오면 타자 목록으로 돌아간다
-  if (hash !== null && !player && from !== hash) setFrom(hash); // 선수 화면의 '뒤로'가 갈 곳
+  if (hash !== null && !player && !pitcher && from !== hash) setFrom(hash); // 선수 화면의 '뒤로'가 갈 곳
 
   const groups = useMemo(() => {
     const q = query.trim(), limit = Date.parse(index.through) - IDLE_DAYS * 864e5;
@@ -69,21 +71,26 @@ export default function App({ index }: { index: Index }) {
   const pick = (t: string) => { setTeam(t); setQuery(""); store.set("team", t); };
   const row = (p: Summary) => <Row key={p.id} p={p} range={range} rank={sort === "order" ? p.order ?? 0 : undefined} />;
 
+  const teams = (
+    <div className="teams" role="group" aria-label="팀 선택">
+      {["전체", ...TEAMS].map((t) => (
+        <button key={t} aria-pressed={!query && team === t} onClick={() => pick(t)}>{t !== "전체" && <Logo team={t} />}<span>{t}</span></button>
+      ))}
+    </div>
+  );
+
   return (
     <>
       <header className="top"><div className="wrap">
         <a className="brand" href="#">크보폼체크</a>
-        <nav aria-label="화면"><a href="#games" aria-current={view === "games" ? "page" : undefined}>경기</a><a href="#batters" aria-current={view !== "games" ? "page" : undefined}>타자</a></nav>
+        <nav aria-label="화면"><a href="#games" aria-current={view === "games" ? "page" : undefined}>경기</a><a href="#batters" aria-current={player || view === "batters" ? "page" : undefined}>타자</a><a href="#pitchers" aria-current={pitcher || view === "pitchers" ? "page" : undefined}>투수</a></nav>
         <span className="asof">{index.season} 정규시즌, {day(index.through)} 경기까지</span>
       </div></header>
-      <main className="wrap" onClickCapture={(e) => { if ((e.target as Element).closest("a.row")) scroll.current[view] = scrollY; }}>
-        {player ? <Detail key={player.id} p={player} index={index} back={from} /> : view === "games" ? <Games team={team} date={date} id={game} pick={bat} /> : (
+      <main className="wrap" onClickCapture={(e) => { if ((e.target as Element).closest("a.row, .vs a")) scroll.current[view] = scrollY; }}>
+        {player ? <Detail key={player.id} p={player} index={index} back={from} /> : view === "games" ? <Games team={team} date={date} id={game} pick={bat} />
+          : view === "pitchers" || pitcher ? <Pitchers index={index} team={team} teams={teams} query={query} search={setQuery} id={pitcher} back={from} /> : (
           <>
-            <div className="teams" role="group" aria-label="팀 선택">
-              {["전체", ...TEAMS].map((t) => (
-                <button key={t} aria-pressed={!query && team === t} onClick={() => pick(t)}>{t !== "전체" && <Logo team={t} />}<span>{t}</span></button>
-              ))}
-            </div>
+            {teams}
             <div className="tools">
               <div className="seg" role="group" aria-label="정렬">
                 {SORTS.map(([k, label]) => <button key={k} aria-pressed={sort === k} onClick={() => setSort(k)}>{label}</button>)}

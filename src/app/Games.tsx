@@ -52,12 +52,13 @@ function Game({ g, date, team, since, pick }: { g: Match; date: string; team: st
     <section>
       <div className="duel" role="group" aria-label="타선 선택">
         {g.sides.map((x, i) => (
-          <a key={x.team} href={`#games/${date}/${g.id}/${i ? "home" : "away"}`} aria-current={at === i ? "true" : undefined}>
+          <div key={x.team} className={at === i ? "on" : undefined}><a href={`#games/${date}/${g.id}/${i ? "home" : "away"}`} aria-current={at === i ? "true" : undefined}>
             <span className="t"><Logo team={x.team} />{x.team} 타선</span>
             <b>{rate(x.recent.ops)}</b>
             <small>최근 20타석 합산 OPS</small>
-            <span className="vs">{x.against ? `상대 선발 ${x.against.name}${x.against.hand && !x.against.name.includes("(") ? ` (${HAND[x.against.hand]})` : ""}` : "상대 선발 미정"}</span>
           </a>
+            <span className="vs">{x.against ? <>상대 선발 {x.against.id ? <a href={`#p${x.against.id}`}>{x.against.name}</a> : x.against.name}{x.against.hand && !/\([좌우]\)/.test(x.against.name) && ` (${HAND[x.against.hand]})`}</> : "상대 선발 미정"}</span>
+          </div>
         ))}
       </div>
       {s.batters.length ? <Lineup s={s} /> : <p className="empty">아직 라인업이 없어요.</p>}

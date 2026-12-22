@@ -1,4 +1,5 @@
-import type { Cell, Form, Streak } from "@/lib/types";
+import type { Cell, Form, OutingCell, Streak } from "@/lib/types";
+import { innings, toneOf } from "@/lib/pitch";
 import { CODE } from "@/lib/types";
 
 export const rate = (v: number | null) => (v === null ? "-" : v.toFixed(3).replace(/^0/, ""));
@@ -16,6 +17,21 @@ export function Strip({ kinds, big, on }: { kinds: Cell[]; big?: boolean; on?: n
   return (
     <span className={big ? "strip big" : "strip"} role="img" aria-label={`오래된 순서로 ${kinds.map((k) => MARK[k][2]).join(", ")}`}>
       {kinds.map((k, i) => <i key={i} className={on !== undefined && i < kinds.length - on ? `${MARK[k][1]} past` : MARK[k][1]}>{MARK[k][0]}</i>)}
+    </span>
+  );
+}
+
+const TONE = { "1": "good", "0": "mid", "-1": "bad", "-2": "worst" } as const;
+/** 등판 띠. 한 칸이 등판 하나이고 이닝, 실점, 삼진, 투구 수를 위에서부터 적는다 */
+export function Outings({ list, big, on }: { list: OutingCell[]; big?: boolean; on?: (x: OutingCell) => boolean }) {
+  return (
+    <span className={`outings n${list.length > 5 ? 10 : 5}${big ? " big" : ""}`}>
+      {list.map((x, i) => (
+        <i key={i} className={`${TONE[`${toneOf(x)}`]}${on && !on(x) ? " past" : ""}`} title={`${day(x.date)} ${x.opp}전`}>
+          {big && <small>{day(x.date)} {x.opp}</small>}
+          <b>{innings(x.outs)}<span>이닝</span></b><b>{x.r ? `${x.r}실점` : "무실점"}</b><span>{x.k}K</span><span>{x.np}구</span>
+        </i>
+      ))}
     </span>
   );
 }

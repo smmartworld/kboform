@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Batter, Detail, Fixture, Index, Kind, Match, Pa, PaRow, Schedule, Season, Side, Summary } from "../src/lib/types.ts";
 import { hitChance, type Count } from "../src/lib/hit.ts";
 import { cellOf, classify, form, line, notes, rolling, short, streaks, WINDOW } from "../src/lib/stats.ts";
+import { buildPitchers } from "./build-pitchers.ts";
 import { DATA, dates, finder, loadDay, loadFixtures, loadOfficial, loadPitchers, loadPlayers, seasons } from "./store.ts";
 
 const OUT = join(DATA, "..", "public", "data");
@@ -97,6 +98,7 @@ for (const [id, l] of logs) {
   const detail: Detail = { pas: now.slice(-50).reverse(), before, curve, notes: notes(before, recent), vsL: line(kindsOf(l.pas.filter(isL))), vsR: line(kindsOf(l.pas.filter(isR))) };
   writeFileSync(join(OUT, "players", `${id}.json`), JSON.stringify(detail));
 }
+const hasPage = buildPitchers({ out: OUT, season, series, weekFrom, find, players, pitchers });
 // ── 경기 화면 ─────────────────────────────────────────────────────────────
 const isHit = (x: Pa) => ["1B", "2B", "3B", "HR"].includes(x.kind);
 const count = (l: Pa[]): Count => ({ h: l.filter(isHit).length, pa: l.length });
@@ -132,7 +134,7 @@ function side(date: string, team: string, opp: string, sp: string, names: string
       hand: hand ? line(vs) : null, sp: sp ? line(kindsOf(past.filter((x) => x.opp === opp && x.pitcher === sp))) : null,
     };
   });
-  return { team, confirmed, batters, recent: line(recents), hand: line(hands), against: sp ? { name: sp, hand } : null };
+  return { team, confirmed, batters, recent: line(recents), hand: line(hands), against: sp ? { name: sp, hand, id: hasPage(opp, sp) } : null };
 }
 const days: Schedule["days"] = [];
 for (const date of [...new Set([...dates(season).slice(-3), ...Object.keys(fixtures)])].sort()) {

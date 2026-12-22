@@ -1,6 +1,6 @@
 # 크보폼체크
 
-KBO 타자의 최근 20타석 성적과, 평소 대비 지금 폼을 보는 사이트입니다. https://kboform.vercel.app
+KBO 타자의 최근 20타석과 투수의 최근 등판 성적, 평소 대비 지금 폼을 보는 사이트입니다. https://kboform.vercel.app
 
 ## 구조
 
@@ -13,9 +13,11 @@ KBO 타자의 최근 20타석 성적과, 평소 대비 지금 폼을 보는 사�
 | `data/fixtures.json` | 오늘부터 이틀 뒤까지의 예고 선발과 확정 라인업 |
 | `scripts/collect.ts` | KBO 홈페이지에서 경기, 타석, 선발, 라인업 수집. 구속·구종은 네이버에서 받아지면 덧붙임 |
 | `scripts/build-data.ts` | 원본으로 화면용 `public/data` 생성 (dev·build 때 자동 실행) |
+| `scripts/build-pitchers.ts` | 투수 화면용 데이터. `build-data.ts`가 부릅니다 |
 | `src/lib/stats.ts` | 결과 분류, 타율·출루율·장타율, 폼 판정 |
 | `src/lib/hit.ts` | 안타 확률 (시즌 안타 비율 + 상대 선발) |
-| `src/lib/relay.ts` | 문자중계 해석 |
+| `src/lib/pitch.ts` | 투수 성적, 등판 칸 색, 투수 폼, 이어지는 흐름, 휴식과 연투 |
+| `src/lib/relay.ts` | 문자중계와 투수 기록표 해석 |
 | `src/app` | 화면 |
 
 2026년 타석은 개막(3월 28일)부터 있습니다. 5월 17일까지는 KBO 중계, 그 뒤는 옛 저장소 기록에서 복원한 데이터입니다.
