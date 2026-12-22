@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { hitChance } from "../src/lib/hit.ts";
 import { atLeast, cellOf, classify, form, line, notes, rolling, short, streaks } from "../src/lib/stats.ts";
 import { assign, parseBox, parsePas, relayLines, toOuts } from "../src/lib/relay.ts";
-import { baseDay, innings, pitchForm, pitchStreaks, restOf, roleOf, toneOf, total } from "../src/lib/pitch.ts";
+import { baseDay, calendar, fipConstant, innings, pitchForm, pitchStreaks, restOf, roleOf, toneOf, total } from "../src/lib/pitch.ts";
 import { attach, pitches } from "../src/lib/naver.ts";
 import type { Kind, Outing, PaRow, PitRow } from "../src/lib/types.ts";
 import { dates, finder, loadDay, loadOfficial, loadPlayers, seasons } from "./store.ts";
@@ -81,7 +81,10 @@ test("투수 기록표: 이닝, 승패, 등판 순서대로 타석 나누기", (
 
 const outing = (o: Partial<Outing>): Outing => ({ date: "2026-08-01", game: "g", opp: "LG", home: true, sp: false, outs: 3, np: 15, r: 0, er: 0, kinds: ["OUT", "OUT", "K"], ...o });
 test("투수 성적, 흐름, 폼", () => {
-  const t = total([outing({ outs: 14, r: 3, er: 2, dec: "승", sp: true, kinds: ["1B", "BB", "HBP", "HR", "K"] }), outing({ outs: 1 })]);
+  const t = total([outing({ outs: 14, r: 3, er: 2, dec: "승", sp: true, kinds: ["1B", "BB", "HBP", "HR", "K"] }), outing({ outs: 1, kinds: ["OUT", "OUT", "K"] })], 3);
+  assert.equal(t.fip, ((13 + 6 - 4) * 3) / 15 + 3);
+  const league = [outing({ er: 1, kinds: ["HR", "K"] }), outing({})];
+  assert.ok(Math.abs(total(league, fipConstant(league)).fip! - total(league, 0).era!) < 1e-9); // 리그 전체로는 ERA와 같다
   assert.equal(t.era, 3.6); assert.equal(t.whip, 0.6); assert.equal(t.w, 1); assert.equal(t.vs.bb, 2); // WHIP에 사구는 안 들어간다
   assert.deepEqual([0, 1, 3, 14].map(innings), ["0", "⅓", "1", "4⅔"]);
   assert.equal(roleOf([outing({ sp: true }), outing({ sp: true }), outing({}), outing({}), outing({})]), "불펜");
@@ -97,6 +100,7 @@ test("불펜 휴식과 연투", () => {
   assert.deepEqual(restOf(l, "2026-08-06"), { text: "어제까지 2일 연투", tired: true, d3: 22, d7: 42 });
   assert.equal(restOf(l, "2026-08-08").text, "2일 휴식");
   assert.equal(restOf(l, "2026-08-05").text, "오늘까지 2일 연투");
+  assert.deepEqual([calendar(l, "2026-08-06").at(-1), calendar(l, "2026-08-05").at(-1), calendar(l, "2026-08-06").length], ["2026-08-05", "2026-08-05", 14]);
   assert.equal(baseDay("2026-10-12", "2026-12-22"), "2026-10-13");
   assert.equal(baseDay("2026-08-05", "2026-08-07"), "2026-08-07");
 });

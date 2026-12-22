@@ -55,7 +55,7 @@ export interface Outing {
 }
 /** 화면에 띠로 보여주는 등판 한 칸 */
 export type OutingCell = Omit<Outing, "kinds" | "game"> & { k: number };
-export interface PitchLine { g: number; gs: number; outs: number; r: number; er: number; np: number; w: number; l: number; s: number; h: number; vs: Line; era: number | null; whip: number | null }
+export interface PitchLine { g: number; gs: number; outs: number; r: number; er: number; np: number; w: number; l: number; s: number; h: number; vs: Line; era: number | null; fip: number | null; whip: number | null }
 export interface PitcherSummary {
   id: string; name: string; hand: Hand | null; team: string; role: Role; season: PitchLine; recent: PitchLine; week: PitchLine; series: PitchLine;
   outings: OutingCell[]; streaks: Streak[]; form: Form | null; last: string;

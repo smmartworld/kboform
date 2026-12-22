@@ -57,20 +57,30 @@ small { font-size: 12.5px; color: var(--sub); font-weight: 400; }
 .lately { white-space: nowrap; word-spacing: 3px; }
 .range { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 14px; color: var(--sub); }
 
-/* 등판 띠: 한 칸이 등판 하나. 위에서부터 이닝, 실점, 삼진, 투구 수 */
-.outings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
-.outings.n10 { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-.outings i { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; column-gap: 5px; min-height: 48px; padding: 5px 2px; border-radius: 5px; font-style: normal; font-size: 13px; line-height: 1.35; letter-spacing: -.02em; background: var(--out); color: #3c434d; white-space: nowrap; }
-.outings b { font-weight: 700; }
-.outings .good { background: #fadcd7; color: #6b1a12; } .outings .bad { background: #c9ddf2; color: #12365c; } .outings .worst { background: #2f6fae; color: #fff; }
-.outings .past { opacity: .32; }
-.outings.n10:not(.big) i { flex-direction: column; align-items: center; min-height: 72px; font-size: 12px; }
-.outings.n10:not(.big) b span { display: none; }
-.outings.big { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
-.outings.big i { flex-direction: column; align-items: center; padding: 8px 2px; font-size: 14px; }
-.outings.big small { color: inherit; opacity: .8; font-size: 12px; margin-bottom: 2px; }
+/* 투수 띠. 선발은 등판마다 한 칸과 그 사이의 휴식일, 불펜은 하루가 한 칸인 14일 달력 */
+.starts i, .outings i, .calendar i { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 5px; font-style: normal; line-height: 1.3; letter-spacing: -.02em; background: var(--out); color: #3c434d; white-space: nowrap; min-width: 0; }
+.starts em, .outings em, .calendar em { font-style: normal; font-weight: 500; font-size: .78em; }
+.starts b, .outings b, .calendar b { font-weight: 700; }
+.sub { font-size: 12px; } .starts .sub, .outings .sub { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 4px; margin-top: 1px; }
+.starts .good, .outings .good, .calendar .good { background: #fadcd7; color: #6b1a12; } .starts .bad, .outings .bad, .calendar .bad { background: #c9ddf2; color: #12365c; } .starts .worst, .outings .worst, .calendar .worst { background: #2f6fae; color: #fff; }
+.starts .past, .calendar .past { opacity: .32; }
+.starts { display: flex; align-items: stretch; }
+.starts i { flex: 1 1 0; max-width: 78px; padding: 5px 2px; font-size: 15px; }
+.starts .gap { flex: 0 0 22px; align-self: center; font-size: 11px; line-height: 1.25; text-align: center; color: var(--sub); letter-spacing: -.04em; } .starts .gap b { display: block; color: var(--ink); font-weight: 600; }
+.starts.big, .outings { margin-top: 12px; }
+.starts.big i { max-width: 116px; padding: 9px 2px; font-size: 18px; } .starts.big .gap { flex-basis: 28px; font-size: 12px; }
+.starts small, .outings small { color: inherit; opacity: .8; font-size: 12px; margin-bottom: 2px; }
+.outings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.outings i { padding: 8px 2px; font-size: 16px; }
+.calendar { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; }
+.calendar > span { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.calendar small { font-size: 11px; line-height: 1.4; }
+.calendar i { align-self: stretch; height: 40px; font-size: 14px; } .calendar i:empty { background: none; border: 1px solid var(--line); }
+.calendar.none { display: flex; align-items: center; min-height: 40px; font-size: 14px; color: var(--sub); }
+.calendar.big { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 4px; margin-top: 12px; } .calendar.big i { height: 50px; font-size: 16px; }
 .rest { white-space: nowrap; } .rest b { color: var(--ink); }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
+.trio.four { grid-template-columns: repeat(4, 1fr); margin-top: 16px; }
 .trio dt { font-size: 13px; color: var(--sub); } .trio dd { font-size: 20px; font-weight: 700; letter-spacing: -.03em; }
 .swatch { display: inline-block; width: 18px; height: 18px; border-radius: 4px; background: var(--out); }
 .swatch.good { background: #fadcd7; } .swatch.bad { background: #c9ddf2; } .swatch.worst { background: #2f6fae; }
@@ -132,8 +142,8 @@ ol { margin: 0; padding: 0; list-style: none; }
 .hand { white-space: nowrap; } .meet { font-size: 14px; color: var(--sub); white-space: nowrap; }
 .link { display: inline-flex; align-items: center; min-height: 44px; color: var(--my); font-weight: 600; text-underline-offset: 3px; }
 
-.head.arm, .row.arm { grid-template-columns: minmax(0, 1fr) 478px 52px 60px 62px 66px; }
-.row.arm > .outings { grid-area: 1 / 2; }
+.head.arm, .row.arm { grid-template-columns: minmax(0, 1fr) 478px 60px 62px 48px 66px; }
+.row.arm > .starts, .row.arm > .calendar { grid-area: 1 / 2; }
 
 /* 선수 */
 .detail { max-width: 720px; margin: 0 auto; }
@@ -195,7 +205,7 @@ ol { margin: 0; padding: 0; list-style: none; }
   .row > .strip { grid-area: strip; width: 100%; grid-auto-columns: minmax(0, 1fr); justify-content: stretch; }
   .row > .strip:not(:has(i:nth-child(20))) { grid-template-columns: repeat(20, minmax(0, 1fr)); }
   .row.arm { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .row.arm > .outings { grid-area: strip; }
+  .row.arm > .starts, .row.arm > .calendar { grid-area: strip; } .row.arm .starts i { max-width: none; }
   .row > .avg { grid-area: avg; } .row > .ops { grid-area: ops; } .row > .sea { grid-area: sea; text-align: left; }
   .num small { display: inline; margin-right: 5px; }
   .row.game { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who ops" "strip strip" "flow flow" "hand meet"; }
@@ -203,8 +213,10 @@ ol { margin: 0; padding: 0; list-style: none; }
   .num { font-size: 15px; } .num.meet { font-size: 14px; } .num.meet small { margin-right: 2px; } .ops { font-size: 17px; }
 }
 @media (max-width: 480px) {
-  .outings.n10:not(.big) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-  .outings.n10:not(.big):has(i:nth-child(10)) i:nth-child(-n+2), .outings.n10:not(.big):has(i:nth-child(9)):not(:has(i:nth-child(10))) i:first-child { display: none; }
+  .starts i { font-size: 14px; } .starts .sub { font-size: 11.5px; } .starts.big i { font-size: 15.5px; } .starts.big .gap, .starts .gap { flex-basis: 23px; font-size: 11px; }
+  .starts.big small { font-size: 11px; letter-spacing: -.04em; }
+  .calendar { gap: 2px; } .calendar:not(.big) i { font-size: 12.5px; } .calendar:not(.big) .sub { font-size: 11px; }
+  .trio dd { font-size: 17px; }
   .pit-flow { flex-direction: column; gap: 2px; }
   .asof { display: none; }
   .seg button { font-size: 13.5px; }

@@ -16,7 +16,7 @@ KBO 타자의 최근 20타석과 투수의 최근 등판 성적, 평소 대비 �
 | `scripts/build-pitchers.ts` | 투수 화면용 데이터. `build-data.ts`가 부릅니다 |
 | `src/lib/stats.ts` | 결과 분류, 타율·출루율·장타율, 폼 판정 |
 | `src/lib/hit.ts` | 안타 확률 (시즌 안타 비율 + 상대 선발) |
-| `src/lib/pitch.ts` | 투수 성적, 등판 칸 색, 투수 폼, 이어지는 흐름, 휴식과 연투 |
+| `src/lib/pitch.ts` | 투수 성적(FIP 포함), 등판 칸 색, 투수 폼, 이어지는 흐름, 휴식과 연투 |
 | `src/lib/relay.ts` | 문자중계와 투수 기록표 해석 |
 | `src/app` | 화면 |
 

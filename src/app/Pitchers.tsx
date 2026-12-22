@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Index, OutingCell, PitcherIndex, PitcherSummary, Role } from "@/lib/types";
-import { baseDay, era, restOf } from "@/lib/pitch";
+import { baseDay, calendar, CALENDAR, era, restOf } from "@/lib/pitch";
 import PitcherDetail from "./PitcherDetail";
 import { HAND } from "./Games";
-import { day, FormTag, Logo, Outings } from "./ui";
+import { Calendar, day, FormTag, Logo, Starts } from "./ui";
 
 type Sort = "season" | "recent" | "form" | "rest" | "name";
 type Range = "series" | "week" | "recent";
@@ -66,9 +66,9 @@ export default function Pitchers({ index, team, teams, query, search, id, back }
       </div>
       <div className="range">
         <div className="seg" role="group" aria-label="최근 범위">{RANGES.map(([k, label]) => <button key={k} aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}</div>
-        <span>{range === "week" ? `${day(index.weekFrom)}~${day(index.through)}` : range === "series" ? (sr && !query ? `${sr.from === sr.to ? day(sr.from) : `${day(sr.from)}~${day(sr.to)}`} ${sr.opp}전` : "팀마다 가장 최근 시리즈") : "선발은 마지막 5번, 불펜은 마지막 10번"}</span>
+        <span>{range === "week" ? `${day(index.weekFrom)}~${day(index.through)}` : range === "series" ? (sr && !query ? `${sr.from === sr.to ? day(sr.from) : `${day(sr.from)}~${day(sr.to)}`} ${sr.opp}전` : "팀마다 가장 최근 시리즈") : `최근 ERA는 마지막 ${role === "선발" ? 5 : 10}번 등판 기준`}</span>
       </div>
-      <div className="head arm" aria-hidden="true"><span>투수</span><span>최근 등판 (오른쪽이 최신)</span><span>WHIP</span><span>최근 ERA</span><span>시즌 ERA</span><span>폼</span></div>
+      <div className="head arm" aria-hidden="true"><span>투수</span><span>{role === "선발" || query ? "최근 등판과 휴식 (오른쪽이 최신)" : `최근 ${CALENDAR}일 투구 수와 이닝 (오른쪽이 최신)`}</span><span>최근 ERA</span><span>시즌 ERA</span><span>FIP</span><span>폼</span></div>
       {main.length ? <ul className="list">{main.map(row)}</ul> : !idle.length && <p className="empty">{data.players.length ? "조건에 맞는 투수가 없어요. 이름이나 팀을 바꿔보세요." : "아직 투수 기록이 없어요."}</p>}
       {idle.length > 0 && <details open={!!query}><summary>최근 {IDLE_DAYS}일 동안 등판이 없는 투수 {idle.length}명</summary><ul className="list">{idle.map(row)}</ul></details>}
 
@@ -78,6 +78,8 @@ export default function Pitchers({ index, team, teams, query, search, id, back }
           <li><i className="swatch good" /> 잘 던진 날 (선발 QS나 5이닝 무실점, 불펜 무실점)</li><li><i className="swatch" /> 보통</li><li><i className="swatch bad" /> 아쉬운 날 (선발 4실점 이상이나 4이닝 미만, 불펜 1실점)</li><li><i className="swatch worst" /> 크게 무너진 날</li>
         </ul>
         <p><b>QS는 퀄리티스타트예요.</b> 선발이 6이닝 이상을 3자책 이하로 막은 경기를 말해요.</p>
+        <p><b>불펜은 하루가 한 칸이에요.</b> 위 숫자가 투구 수, 아래가 이닝이고 빈칸은 안 던진 날이에요. 경기가 없던 날도 빈칸이에요.</p>
+        <p><b>ERA는 실제로 내준 점수, FIP는 투수 혼자 책임지는 삼진, 볼넷·사구, 홈런만으로 계산한 점수예요.</b> FIP가 ERA보다 훨씬 높으면 수비나 운의 도움을 받았을 수 있고, 훨씬 낮으면 그 반대일 수 있어요. 리그 평균이 ERA와 같아지도록 맞춘 값이에요.</p>
         <p><b>폼은 자기 자신과 비교한 값이에요.</b> 최근 등판(선발 5번, 불펜 10번)에서 내준 점수와 피OPS를 반씩 합쳐, 그 투수의 같은 길이 모든 구간과 줄 세워서 봅니다. 상위 10%면 아주 좋음, 하위 10%면 많이 주춤이에요. 선발은 10번, 불펜은 25번 이상 던져야 판단해요.</p>
         <p><b>최근 흐름은 예측이 아니라 기록이에요.</b> 2026시즌으로 확인해보니 시즌 성적에 최근 등판을 더해도 다음 등판을 더 잘 맞히지 못했고, 불펜 연투 때 성적도 평소와 비슷했어요.</p>
         <p><b>휴식과 투구 수는 {day(on)} 경기 전 기준이에요.</b> 그날 이미 던졌으면 그 등판도 들어가요.</p>
@@ -87,8 +89,8 @@ export default function Pitchers({ index, team, teams, query, search, id, back }
 }
 
 export function Rest({ p, on }: { p: PitcherSummary; on: string }) {
-  const r = restOf(p.outings, on);
-  return <span className="rest"><b className={r.tired ? "bad" : undefined}>{r.text}</b>{p.role === "불펜" && <> 3일 {r.d3}구, 7일 {r.d7}구</>}</span>;
+  const r = restOf(p.outings, on), span = calendar(p.outings, on), days = new Set(p.outings.map((x) => x.date).filter((d) => span.includes(d)));
+  return <span className="rest"><b className={r.tired ? "bad" : undefined}>{r.text}</b>{p.role === "불펜" && <> 3일 {r.d3}구, 7일 {r.d7}구, {CALENDAR}일 중 {days.size}번</>}</span>;
 }
 
 export const handTag = (p: PitcherSummary) => (p.hand && !/\([좌우]\)/.test(p.name) ? HAND[p.hand] : "");
@@ -98,11 +100,11 @@ function Row({ p, range, index, on }: { p: PitcherSummary; range: Range; index: 
   return (
     <li><a className="row arm" href={`#p${p.id}`}>
       <span className="who"><Logo team={p.team} /><b>{p.name}</b><small>{[handTag(p), p.role === "선발" ? `${s.w}승 ${s.l}패` : saves].filter(Boolean).join(" ")}</small></span>
-      <Outings list={p.outings.slice(p.role === "선발" ? -5 : -10)} on={inRange(p, range, index)} />
+      {p.role === "선발" ? <Starts list={p.outings.slice(-5)} on={inRange(p, range, index)} /> : <Calendar list={p.outings} days={calendar(p.outings, on)} on={inRange(p, range, index)} />}
       <span className="flow pit-flow"><span>{p.streaks.map((x) => <b key={x.text} className={x.good ? "good" : "bad"}>{x.text}</b>)}</span><Rest p={p} on={on} /></span>
-      <span className="num avg"><small>WHIP</small>{era(l.whip)}</span>
       <span className="num ops"><small>최근</small>{era(l.era)}</span>
-      <span className="num sea"><small>시즌</small>{era(s.era)}</span>
+      <span className="num sea"><small>시즌 ERA</small>{era(s.era)}</span>
+      <span className="num avg"><small>FIP</small>{era(s.fip)}</span>
       <FormTag form={p.form} />
     </a></li>
   );

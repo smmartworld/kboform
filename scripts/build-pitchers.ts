@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Faced, Hand, Index, Outing, Pitcher, PitcherDetail, PitcherIndex, PitcherSummary, Player } from "../src/lib/types.ts";
-import { pitchForm, pitchStreaks, roleOf, shift, SPAN, total } from "../src/lib/pitch.ts";
+import { fipConstant, pitchForm, pitchStreaks, roleOf, shift, SPAN, total } from "../src/lib/pitch.ts";
 import { classify, line } from "../src/lib/stats.ts";
 import { dates, loadDay } from "./store.ts";
 
@@ -40,12 +40,12 @@ export function buildPitchers({ out, season, series, weekFrom, players, pitchers
     }
   }
   mkdirSync(join(out, "pitchers"), { recursive: true });
-  const list: PitcherSummary[] = [];
+  const list: PitcherSummary[] = [], constant = fipConstant([...all.values()].flatMap((p) => p.outings));
   for (const [id, p] of all) {
     const l = p.outings, role = roleOf(l), n = SPAN[role], sr = series[p.team], now = l.slice(-n), before = l.slice(0, -n);
     list.push({
-      id, name: p.name, hand: p.hand, team: p.team, role, season: total(l), recent: total(now), week: total(l.filter((x) => x.date >= weekFrom)),
-      series: total(l.filter((x) => x.date >= sr.from && x.opp === sr.opp)), outings: l.slice(-10).map(({ date, opp, home, sp, outs, np, r, er, dec, kinds }) => ({ date, opp, home, sp, outs, np, r, er, dec, k: kinds.filter((x) => x === "K").length })), streaks: pitchStreaks(l, role), form: pitchForm(l, role), last: l[l.length - 1].date,
+      id, name: p.name, hand: p.hand, team: p.team, role, season: total(l, constant), recent: total(now, constant), week: total(l.filter((x) => x.date >= weekFrom), constant),
+      series: total(l.filter((x) => x.date >= sr.from && x.opp === sr.opp), constant), outings: l.slice(-14).map(({ date, opp, home, sp, outs, np, r, er, dec, kinds }) => ({ date, opp, home, sp, outs, np, r, er, dec, k: kinds.filter((x) => x === "K").length })), streaks: pitchStreaks(l, role), form: pitchForm(l, role), last: l[l.length - 1].date,
     });
     const flat = p.faced.flat(), side = (h: "L" | "R") => line(flat.filter((x) => x.bat === h).map((x) => classify(x.text)));
     const a = before.flatMap((x) => x.kinds), b = now.flatMap((x) => x.kinds), notes: string[] = [];

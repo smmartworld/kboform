@@ -8,14 +8,22 @@ const MIN_FORM: Record<Role, number> = { 선발: 10, 불펜: 25 };
 /** 최근 다섯 번 중 세 번 이상 선발이면 선발 */
 export const roleOf = (l: Outing[]): Role => { const last = l.slice(-5); return last.filter((x) => x.sp).length * 2 > last.length ? "선발" : "불펜"; };
 
-export function total(l: Outing[]): PitchLine {
+/** 삼진, 볼넷·사구, 홈런만으로 본 9이닝당 점수. 상수를 더하기 전 값 */
+const fipRaw = (vs: { hr: number; bb: number; k: number }, outs: number) => ((13 * vs.hr + 3 * vs.bb - 2 * vs.k) * 3) / outs;
+/** 리그 전체의 FIP가 리그 ERA와 같아지도록 맞추는 상수 */
+export function fipConstant(l: Outing[]): number {
+  const t = total(l, 0);
+  return t.outs ? (t.er * 27) / t.outs - fipRaw(t.vs, t.outs) : 0;
+}
+
+export function total(l: Outing[], constant: number): PitchLine {
   const sum = (f: (x: Outing) => number) => l.reduce((a, x) => a + f(x), 0), kinds = l.flatMap((x) => x.kinds);
   const outs = sum((x) => x.outs), er = sum((x) => x.er), vs = line(kinds);
   const walks = kinds.filter((k) => k === "BB" || k === "IBB").length;
   const won = (d: string) => l.filter((x) => x.dec === d).length;
   return {
     g: l.length, gs: l.filter((x) => x.sp).length, outs, r: sum((x) => x.r), er, np: sum((x) => x.np), w: won("승"), l: won("패"), s: won("세"), h: won("홀"), vs,
-    era: outs ? (er * 27) / outs : er ? Infinity : null, whip: outs ? ((vs.h + walks) * 3) / outs : null,
+    era: outs ? (er * 27) / outs : er ? Infinity : null, fip: outs ? fipRaw(vs, outs) + constant : null, whip: outs ? ((vs.h + walks) * 3) / outs : null,
   };
 }
 
@@ -66,7 +74,8 @@ export function pitchStreaks(l: Outing[], role: Role): Streak[] {
   return out.slice(0, 2);
 }
 
-const gap = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+/** 두 날짜 사이의 날 수 */
+export const gap = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
 /** 쉬는 날을 세는 기준일. 시즌 중이면 오늘, 비시즌이거나 수집이 멈췄으면 마지막 경기 다음 날 */
 export const baseDay = (through: string, today: string) => (gap(today, through) >= 0 && gap(today, through) <= 7 ? today : new Date(Date.parse(through) + 864e5).toISOString().slice(0, 10));
 /** 기준일 아침에 본 휴식 상태. 기준일에 이미 던졌으면 그 등판까지 넣는다 */
@@ -77,6 +86,13 @@ export function restOf(l: { date: string; np: number }[], on: string) {
   const thrown = (n: number) => l.filter((x) => gap(on, x.date) <= n).reduce((a, x) => a + x.np, 0);
   const text = last === 0 ? (row > 1 ? `오늘까지 ${row}일 연투` : "오늘 등판") : last === 1 ? (row > 1 ? `어제까지 ${row}일 연투` : "어제 등판") : `${last - 1}일 휴식`;
   return { text, tired: last <= 1 && row > 1, d3: thrown(3), d7: thrown(7) };
+}
+
+export const CALENDAR = 14;
+/** 불펜 달력에 그릴 날짜들. 기준일에 아직 안 던졌으면 전날까지 */
+export function calendar(l: { date: string }[], on: string): string[] {
+  const end = Date.parse(on) - (l.some((x) => x.date === on) ? 0 : 864e5);
+  return Array.from({ length: CALENDAR }, (_, i) => new Date(end - (CALENDAR - 1 - i) * 864e5).toISOString().slice(0, 10));
 }
 
 const THIRD = ["", "⅓", "⅔"];

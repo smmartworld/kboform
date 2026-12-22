@@ -1,5 +1,6 @@
+import { Fragment } from "react";
 import type { Cell, Form, OutingCell, Streak } from "@/lib/types";
-import { innings, toneOf } from "@/lib/pitch";
+import { gap, innings, toneOf } from "@/lib/pitch";
 import { CODE } from "@/lib/types";
 
 export const rate = (v: number | null) => (v === null ? "-" : v.toFixed(3).replace(/^0/, ""));
@@ -22,16 +23,44 @@ export function Strip({ kinds, big, on }: { kinds: Cell[]; big?: boolean; on?: n
 }
 
 const TONE = { "1": "good", "0": "mid", "-1": "bad", "-2": "worst" } as const;
-/** 등판 띠. 한 칸이 등판 하나이고 이닝, 실점, 삼진, 투구 수를 위에서부터 적는다 */
-export function Outings({ list, big, on }: { list: OutingCell[]; big?: boolean; on?: (x: OutingCell) => boolean }) {
+const runs = (r: number) => (r ? `${r}실점` : "무실점");
+function Cell({ x, dated, dim }: { x: OutingCell; dated?: boolean; dim?: boolean }) {
   return (
-    <span className={`outings n${list.length > 5 ? 10 : 5}${big ? " big" : ""}`}>
-      {list.map((x, i) => (
-        <i key={i} className={`${TONE[`${toneOf(x)}`]}${on && !on(x) ? " past" : ""}`} title={`${day(x.date)} ${x.opp}전`}>
-          {big && <small>{day(x.date)} {x.opp}</small>}
-          <b>{innings(x.outs)}<span>이닝</span></b><b>{x.r ? `${x.r}실점` : "무실점"}</b><span>{x.k}K</span><span>{x.np}구</span>
-        </i>
-      ))}
+    <i className={`${TONE[`${toneOf(x)}`]}${dim ? " past" : ""}`} title={`${day(x.date)} ${x.opp}전`}>
+      {dated && <small>{day(x.date)} {x.opp}</small>}
+      <b>{innings(x.outs)}<em>이닝</em></b><b>{x.np}<em>구</em></b><span className="sub"><span>{runs(x.r)}</span> <span>{x.k}K</span></span>
+    </i>
+  );
+}
+/** 선발 띠. 이닝과 투구 수를 크게 쓰고, 칸 사이에 며칠 쉬었는지 적는다 */
+export function Starts({ list, big, on }: { list: OutingCell[]; big?: boolean; on?: (x: OutingCell) => boolean }) {
+  return (
+    <span className={big ? "starts big" : "starts"}>
+      {list.map((x, i) => {
+        const rest = i ? gap(x.date, list[i - 1].date) - 1 : 0;
+        return <Fragment key={i}>{i > 0 && <span className="gap">{rest > 0 ? <><b>{rest}일</b> 휴식</> : "연투"}</span>}<Cell x={x} dated={big} dim={on && !on(x)} /></Fragment>;
+      })}
+    </span>
+  );
+}
+/** 불펜의 최근 등판 하나하나 (상세 화면) */
+export const Outings = ({ list }: { list: OutingCell[] }) => <span className="outings">{list.map((x, i) => <Cell key={i} x={x} dated />)}</span>;
+
+/** 불펜 달력. 하루가 한 칸이고, 던진 날은 투구 수와 이닝을 적는다 */
+export function Calendar({ list, days, big, on }: { list: OutingCell[]; days: string[]; big?: boolean; on?: (x: OutingCell) => boolean }) {
+  const used = list.filter((x) => days.includes(x.date)), last = list[list.length - 1];
+  if (!used.length) return <span className="calendar none">최근 {days.length}일 등판 없음. 마지막은 {day(last.date)} {innings(last.outs)}이닝 {last.np}구</span>;
+  return (
+    <span className={big ? "calendar big" : "calendar"} role="img" aria-label={`최근 ${days.length}일 등판: ${used.map((x) => `${day(x.date)} ${innings(x.outs)}이닝 ${x.np}구 ${runs(x.r)}`).join(", ")}`}>
+      {days.map((d) => {
+        const x = used.filter((y) => y.date === d), one = x[0], date = new Date(d).getUTCDay();
+        return (
+          <span key={d}>
+            <small>{big ? day(d) : "일월화수목금토"[date]}</small>
+            {one ? <i className={`${TONE[`${Math.min(...x.map(toneOf)) as 1}`]}${on && !x.some(on) ? " past" : ""}`} title={`${day(d)} ${one.opp}전 ${runs(x.reduce((a, y) => a + y.r, 0))}`}><b>{x.reduce((a, y) => a + y.np, 0)}{big && <em>구</em>}</b><span className="sub">{innings(x.reduce((a, y) => a + y.outs, 0))}{big && "이닝"}</span></i> : <i />}
+          </span>
+        );
+      })}
     </span>
   );
 }

@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import type { Index, Line, PitchLine, PitcherDetail as Data, PitcherSummary } from "@/lib/types";
-import { era, innings, restOf } from "@/lib/pitch";
+import { calendar, CALENDAR, era, innings, restOf } from "@/lib/pitch";
 import { cellOf } from "@/lib/stats";
 import { bases, WEEK } from "./Detail";
 import { handTag } from "./Pitchers";
-import { day, FormTag, Logo, MARK, Outings, pct, rate, Strip } from "./ui";
+import { Calendar, day, FormTag, Logo, MARK, Outings, pct, rate, Starts, Strip } from "./ui";
 
 const per9 = (l: PitchLine) => (l.outs ? ((l.vs.k * 27) / l.outs).toFixed(1) : "-");
 
@@ -23,6 +23,10 @@ export default function PitcherDetail({ p, index, back, on }: { p: PitcherSummar
 
   const r = p.recent, s = p.season, f = p.form, rest = restOf(p.outings, on), n = r.g, list = p.outings.slice(-n);
   const record = [`${s.g}경기`, `${s.w}승 ${s.l}패`, s.s && `${s.s}세이브`, s.h && `${s.h}홀드`].filter(Boolean).join(" ");
+  // 표본이 어느 정도 쌓였을 때만 ERA와 FIP의 차이를 말한다
+  const diff = s.outs >= 90 && s.era !== null && s.fip !== null ? s.fip - s.era : 0;
+  const luck = diff >= 1 ? `시즌 FIP가 ERA보다 ${diff.toFixed(2)} 높아요. 수비나 운의 도움을 받았을 수 있어요.` : diff <= -1 ? `시즌 FIP가 ERA보다 ${(-diff).toFixed(2)} 낮아요. 투구 내용보다 점수를 많이 줬을 수 있어요.` : "";
+  const days = calendar(p.outings, on), starts = p.outings.filter((x) => x.sp).slice(-5), mean = (f: (x: (typeof starts)[0]) => number) => Math.round(starts.reduce((a, x) => a + f(x), 0) / starts.length);
   return (
     <article className="detail">
       <a className="back" href={`#${back}`}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 3.5 6l4 4" /></svg>{/^(batters|pitchers)/.test(back) ? "목록" : "경기"}</a>
@@ -30,21 +34,23 @@ export default function PitcherDetail({ p, index, back, on }: { p: PitcherSummar
 
       <section className="now">
         <div className="now-head"><h2>최근 {n}번 등판</h2><span>{list.length > 1 ? `${day(list[0].date)}~${day(p.last)}` : day(p.last)}</span></div>
-        <Outings list={list} big />
+        {p.role === "선발" ? <Starts list={list} big /> : <Outings list={list} />}
         {p.streaks.length > 0 && <span className="flow"><span>{p.streaks.map((x) => <b key={x.text} className={x.good ? "good" : "bad"}>{x.text}</b>)}</span></span>}
         <dl className="big4">
-          {([["ERA", era(r.era)], ["WHIP", era(r.whip)], ["피안타율", rate(r.vs.avg)], ["9이닝당 삼진", per9(r)]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          {([["ERA", era(r.era)], ["FIP", era(r.fip)], ["WHIP", era(r.whip)], ["9이닝당 삼진", per9(r)]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
         <p className="counts">{innings(r.outs)}이닝 {r.r}실점 ({r.er}자책), 안타 {r.vs.h}, 홈런 {r.vs.hr}, 볼넷·사구 {r.vs.bb}, 삼진 {r.vs.k}</p>
-        <p className="counts">시즌 {record}, {innings(s.outs)}이닝 ERA {era(s.era)}</p>
+        <p className="counts">시즌 {record}, {innings(s.outs)}이닝 ERA {era(s.era)} FIP {era(s.fip)}</p>
+        {luck && <p className="say">{luck}</p>}
       </section>
 
       <section>
-        <h2>{p.role === "불펜" ? "휴식과 투구 수" : "휴식"}</h2>
-        <dl className="trio">
+        <h2>{p.role === "불펜" ? `최근 ${CALENDAR}일` : "휴식과 투구 수"}</h2>
+        {p.role === "불펜" && <Calendar list={p.outings} days={days} big />}
+        <dl className={p.role === "불펜" ? "trio four" : "trio"}>
           <div><dt>{day(on)} 경기 전</dt><dd>{rest.text}</dd></div>
-          {p.role === "불펜" ? <><div><dt>최근 3일</dt><dd>{rest.d3}구</dd></div><div><dt>최근 7일</dt><dd>{rest.d7}구</dd></div></>
-            : <div><dt>직전 투구 수</dt><dd>{list[list.length - 1].np}구</dd></div>}
+          {p.role === "불펜" ? <><div><dt>최근 3일</dt><dd>{rest.d3}구</dd></div><div><dt>최근 7일</dt><dd>{rest.d7}구</dd></div><div><dt>{CALENDAR}일 중</dt><dd>{new Set(p.outings.map((x) => x.date).filter((d) => days.includes(d))).size}번 등판</dd></div></>
+            : <><div><dt>직전 투구 수</dt><dd>{list[list.length - 1].np}구</dd></div><div><dt>최근 선발 평균</dt><dd>{innings(mean((x) => x.outs))}이닝 {mean((x) => x.np)}구</dd></div></>}
         </dl>
       </section>
 
@@ -79,7 +85,7 @@ export default function PitcherDetail({ p, index, back, on }: { p: PitcherSummar
 function Compare({ p, index }: { p: PitcherSummary; index: Index }) {
   const sr = index.series[p.team], cols: [string, PitchLine][] = [["이번 시리즈", p.series], ["최근 7일", p.week], [`${p.recent.g}번 등판`, p.recent], ["시즌", p.season]];
   const rows: [string, (l: PitchLine) => string][] = [
-    ["ERA", (l) => era(l.era)], ["WHIP", (l) => era(l.whip)], ["이닝", (l) => (l.g ? innings(l.outs) : "-")], ["실점(자책)", (l) => (l.g ? `${l.r}(${l.er})` : "-")],
+    ["ERA", (l) => era(l.era)], ["FIP", (l) => era(l.fip)], ["WHIP", (l) => era(l.whip)], ["이닝", (l) => (l.g ? innings(l.outs) : "-")], ["실점(자책)", (l) => (l.g ? `${l.r}(${l.er})` : "-")],
     ["피안타율", (l) => rate(l.vs.avg)], ["피OPS", (l) => rate(l.vs.ops)], ["피홈런", (l) => (l.g ? `${l.vs.hr}` : "-")], ["삼진 비율", (l) => pct(l.vs.k, l.vs.pa)], ["볼넷·사구", (l) => pct(l.vs.bb, l.vs.pa)],
   ];
   return (
