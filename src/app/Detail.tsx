@@ -6,8 +6,8 @@ import Curve from "./Curve";
 import { cellOf } from "@/lib/stats";
 import { day, Flow, FormTag, Logo, MARK, pct, rate, Strip } from "./ui";
 
-const bases = (b: number) => (b === 7 ? "만루" : b ? `${[1, 2, 3].filter((x) => b & (1 << (x - 1))).join("·")}루` : "주자 없음");
-const WEEK = "일월화수목금토";
+export const bases = (b: number) => (b === 7 ? "만루" : b ? `${[1, 2, 3].filter((x) => b & (1 << (x - 1))).join("·")}루` : "주자 없음");
+export const WEEK = "일월화수목금토";
 
 export default function Detail({ p, index, back }: { p: Summary; index: Index; back: string }) {
   const [data, setData] = useState<Data | null>(null);
@@ -24,7 +24,7 @@ export default function Detail({ p, index, back }: { p: Summary; index: Index; b
   const n = p.recent.pa;
   return (
     <article className="detail">
-      <a className="back" href={`#${back}`}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 3.5 6l4 4" /></svg>{back.startsWith("batters") ? "목록" : "경기"}</a>
+      <a className="back" href={`#${back}`}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 3.5 6l4 4" /></svg>{/^(batters|pitchers)/.test(back) ? "목록" : /^p\d/.test(back) ? "투수" : "경기"}</a>
       <div className="title"><Logo team={p.team} /><h1>{p.name}</h1><span>{p.team} {p.pos}{p.no !== null && ` No.${p.no}`}</span></div>
 
       <section className="now">

@@ -50,7 +50,12 @@ export const MIN_FORM_PA = 100;
 /** 지금 20타석이 그 선수 자신의 모든 20타석 구간 중 어디쯤인지 (0~100, 높을수록 좋음) */
 export function form(kinds: Kind[]): Form | null {
   if (kinds.length < MIN_FORM_PA) return null;
-  const all = rolling(kinds), now = all[all.length - 1];
+  return place(rolling(kinds));
+}
+
+/** 마지막 값이 전체 값 중 어디쯤인지 다섯 단계로 나눈다 */
+export function place(all: number[]): Form {
+  const now = all[all.length - 1];
   const below = all.filter((x) => x < now - 1e-9).length, same = all.filter((x) => Math.abs(x - now) <= 1e-9).length;
   const pct = Math.min(99, Math.max(1, Math.round(((below + same / 2) / all.length) * 100)));
   const [label, tone] = pct >= 90 ? ["아주 좋음", 2] : pct >= 70 ? ["좋음", 1] : pct > 30 ? ["평소 수준", 0] : pct > 10 ? ["주춤", -1] : ["많이 주춤", -2];

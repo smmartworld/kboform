@@ -1,0 +1,62 @@
+/** 투수 화면용 public/data/pitchers.json 과 pitchers/<ID>.json 을 만든다. 공식 투수 기록이 있는 경기만 쓴다. */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Faced, Hand, Index, Outing, Pitcher, PitcherDetail, PitcherIndex, PitcherSummary, Player } from "../src/lib/types.ts";
+import { pitchForm, pitchStreaks, roleOf, shift, SPAN, total } from "../src/lib/pitch.ts";
+import { classify, line } from "../src/lib/stats.ts";
+import { dates, loadDay } from "./store.ts";
+
+const LOG = 10; // 상세 화면에 타석까지 보여주는 등판 수
+interface Input {
+  out: string; season: string; series: Index["series"]; weekFrom: string; players: Record<string, Player>; pitchers: Record<string, Pitcher>;
+  find: (season: string, team: string, name: string) => string | undefined;
+}
+
+export function buildPitchers({ out, season, series, weekFrom, players, pitchers, find }: Input) {
+  const all = new Map<string, { team: string; name: string; hand: Hand | null; outings: Outing[]; faced: Faced[][] }>();
+  const unknown = new Set<string>();
+  let missing = 0;
+  for (const date of dates(season)) {
+    const day = loadDay(date);
+    for (const id of Object.keys(day).sort()) {
+      const g = day[id];
+      if (!g.pit) { missing++; continue; }
+      const first = new Set<number>();
+      for (const [side, name, outs, , np, r, er, dec] of g.pit) {
+        const sp = !first.has(side), team = side ? g.home : g.away, opp = side ? g.away : g.home, info = pitchers[`${team}|${name}`];
+        first.add(side);
+        if (!info?.id) { unknown.add(`${team} ${name}`); continue; }
+        const rows = g.pa.filter((x) => x[1] !== side && x[3] === name);
+        const p = all.get(info.id) ?? { team, name, hand: info.hand, outings: [], faced: [] };
+        all.set(info.id, p);
+        p.team = team; p.name = name;
+        p.outings.push({ date, game: id, opp, home: side === 1, sp, outs, np, r, er, dec, kinds: rows.map((x) => classify(x[4])) });
+        p.faced.push(rows.map(([inn, , batter, , text, bases, o, pitches]): Faced => {
+          const bat = players[find(season, opp, batter) ?? ""]?.bat ?? null;
+          // 양타는 투수의 반대 손으로 친다
+          return { inn, batter, bat: bat === "S" ? (info.hand ? (info.hand === "L" ? "R" : "L") : null) : bat, text, bases, outs: o, pitches };
+        }));
+      }
+    }
+  }
+  mkdirSync(join(out, "pitchers"), { recursive: true });
+  const list: PitcherSummary[] = [];
+  for (const [id, p] of all) {
+    const l = p.outings, role = roleOf(l), n = SPAN[role], sr = series[p.team], now = l.slice(-n), before = l.slice(0, -n);
+    list.push({
+      id, name: p.name, hand: p.hand, team: p.team, role, season: total(l), recent: total(now), week: total(l.filter((x) => x.date >= weekFrom)),
+      series: total(l.filter((x) => x.date >= sr.from && x.opp === sr.opp)), outings: l.slice(-10).map(({ date, opp, home, sp, outs, np, r, er, dec, kinds }) => ({ date, opp, home, sp, outs, np, r, er, dec, k: kinds.filter((x) => x === "K").length })), streaks: pitchStreaks(l, role), form: pitchForm(l, role), last: l[l.length - 1].date,
+    });
+    const flat = p.faced.flat(), side = (h: "L" | "R") => line(flat.filter((x) => x.bat === h).map((x) => classify(x.text)));
+    const a = before.flatMap((x) => x.kinds), b = now.flatMap((x) => x.kinds), notes: string[] = [];
+    for (const [word, of] of [["삼진이", ["K"]], ["볼넷이", ["BB", "IBB"]]] as const) {
+      const way = shift(a, b, [...of]), part = (k: typeof a) => `${Math.round((k.filter((x) => (of as readonly string[]).includes(x)).length / k.length) * 100)}%`;
+      if (way) notes.push(`${word} 평소보다 뚜렷하게 ${way > 0 ? "많아졌어요" : "줄었어요"}. 타석의 ${part(a)}였는데 최근 ${now.length}번 등판에선 ${part(b)}예요.`);
+    }
+    const detail: PitcherDetail = { log: l.map((x, i) => ({ game: x.game, pas: p.faced[i] })).slice(-LOG).reverse(), vsL: side("L"), vsR: side("R"), unknown: flat.filter((x) => !x.bat).length, notes };
+    writeFileSync(join(out, "pitchers", `${id}.json`), JSON.stringify(detail));
+  }
+  writeFileSync(join(out, "pitchers.json"), JSON.stringify({ missing, players: list } satisfies PitcherIndex));
+  console.log(`투수 ${list.length}명${missing ? `, 투수 기록 없는 경기 ${missing}개` : ""}${unknown.size ? `, ID 없는 투수: ${[...unknown].slice(0, 5).join(", ")}` : ""}`);
+  return (team: string, name: string) => { const id = pitchers[`${team}|${name}`]?.id; return id && all.has(id) ? id : null; };
+}
