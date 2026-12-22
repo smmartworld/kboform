@@ -72,7 +72,7 @@ export default function App({ index }: { index: Index }) {
   return (
     <>
       <header className="top"><div className="wrap">
-        <a className="brand" href="#">20타석 분석기</a>
+        <a className="brand" href="#">요즘어때</a>
         <nav aria-label="화면"><a href="#" aria-current={view !== "games" ? "page" : undefined}>타자</a><a href="#games" aria-current={view === "games" ? "page" : undefined}>경기</a></nav>
         <span className="asof">{index.season} 정규시즌, {day(index.through)} 경기까지</span>
       </div></header>
