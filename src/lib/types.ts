@@ -13,6 +13,12 @@ export type Day = Record<string, Game>;
 export interface Player { name: string; no: number | null; pos: string; teams: Record<string, string[]> }
 
 export type Kind = "1B" | "2B" | "3B" | "HR" | "BB" | "IBB" | "HBP" | "K" | "OUT" | "SF" | "SH" | "ROE" | "INT";
+/** 던지는 손. U는 언더·사이드암 (우투에 포함해서 계산) */
+export type Hand = "L" | "R" | "U";
+export interface Pitcher { id: string; hand: Hand | null }
+/** 앞으로의 경기와 방금 끝난 경기. 선발과 라인업은 [원정, 홈] */
+export interface Fixture { id: string; away: string; home: string; time: string; state: "예정" | "진행" | "종료" | "취소"; sp: [string, string]; lineup: [string[] | null, string[] | null] }
+
 /** 화면으로 보내는 타석 */
 export interface Pa {
   date: string; game: string; opp: string; home: boolean; inn: number; pitcher: string; kind: Kind; text: string;
@@ -23,7 +29,13 @@ export interface Season { avg: number | null; obp: number | null; slg: number | 
 export interface Form { pct: number; label: string; tone: -2 | -1 | 0 | 1 | 2 }
 export interface Summary {
   id: string; name: string; no: number | null; pos: string; team: string; season: Season;
-  recent: Line; strip: Kind[]; from: string; last: string; form: Form | null; pa: number;
+  recent: Line; strip: Kind[]; order: number | null; from: string; last: string; form: Form | null; pa: number;
 }
 export interface Index { season: number; since: string; through: string; players: Summary[] }
-export interface Detail { pas: Pa[]; last50: Line; before: Line; curve: [string, number][]; notes: string[] }
+export interface Detail { pas: Pa[]; last50: Line; before: Line; curve: [string, number][]; notes: string[]; vsL: Line; vsR: Line }
+
+/** 경기 화면. 모든 값은 그 경기 전날까지의 기록으로 계산한다 */
+export interface Batter { id: string | null; name: string; strip: Kind[]; ops: number | null; form: Form | null; hand: Line | null; sp: Line | null }
+export interface Side { team: string; confirmed: boolean; batters: Batter[]; recent: Line; hand: Line; against: { name: string; hand: Hand | null } | null }
+export interface Match { id: string; time: string; state: Fixture["state"]; sides: [Side, Side] }
+export interface Schedule { days: { date: string; games: Match[] }[]; since: string }

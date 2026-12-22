@@ -8,7 +8,7 @@ import { day, FormTag, Logo, MARK, pct, rate, Strip } from "./ui";
 const bases = (b: number) => (b === 7 ? "만루" : b ? `${[1, 2, 3].filter((x) => b & (1 << (x - 1))).join("·")}루` : "주자 없음");
 const WEEK = "일월화수목금토";
 
-export default function Detail({ p, since }: { p: Summary; since: string }) {
+export default function Detail({ p, since, back }: { p: Summary; since: string; back: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
   const [all, setAll] = useState(false);
@@ -23,7 +23,7 @@ export default function Detail({ p, since }: { p: Summary; since: string }) {
   const n = p.recent.pa;
   return (
     <article className="detail">
-      <a className="back" href="#"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 3.5 6l4 4" /></svg>목록</a>
+      <a className="back" href={`#${back}`}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 3.5 6l4 4" /></svg>{back.startsWith("games") ? "경기" : "목록"}</a>
       <div className="title"><Logo team={p.team} /><h1>{p.name}</h1><span>{p.team} {p.pos}{p.no !== null && ` No.${p.no}`}</span></div>
 
       <section className="now">
@@ -55,6 +55,10 @@ export default function Detail({ p, since }: { p: Summary; since: string }) {
             <Compare p={p} data={data} since={since} />
           </section>
           <section>
+            <h2>좌투·우투 상대</h2>
+            <Splits data={data} since={since} />
+          </section>
+          <section>
             <h2>타석 기록</h2>
             <Log pas={all ? data.pas : data.pas.slice(0, 20)} />
             {!all && data.pas.length > 20 && <button className="btn" onClick={() => setAll(true)}>{data.pas.length}타석까지 보기</button>}
@@ -83,6 +87,20 @@ function Compare({ p, data, since }: { p: Summary; data: Data; since: string }) 
         <tbody>{rows.map(([k, x, y, z]) => <tr key={k}><th scope="row">{k}</th><td className="me">{x}</td>{l.pa > 20 && <td>{y}</td>}<td>{z}</td></tr>)}</tbody>
       </table>
       <p className="fine">시즌 기록: {s.h}안타, {s.hr}홈런, {s.rbi}타점. 삼진과 볼넷의 시즌 비율은 {day(since)}부터 쌓인 타석에서 최근 {r.pa}타석을 뺀 값이에요.</p>
+    </>
+  );
+}
+
+function Splits({ data, since }: { data: Data; since: string }) {
+  const rows = [["좌투", data.vsL], ["우투", data.vsR]] as const;
+  const few = rows.filter(([, l]) => l.pa < 100).map(([k]) => k);
+  return (
+    <>
+      <table className="cmp">
+        <thead><tr><th scope="col"><span className="sr">상대</span></th><th scope="col">OPS</th><th scope="col">타율</th><th scope="col">홈런</th><th scope="col">삼진</th><th scope="col">타석</th></tr></thead>
+        <tbody>{rows.map(([k, l]) => <tr key={k}><th scope="row">{k}</th><td className="me">{rate(l.ops)}</td><td>{rate(l.avg)}</td><td>{l.hr}</td><td>{pct(l.k, l.pa)}</td><td>{l.pa}</td></tr>)}</tbody>
+      </table>
+      <p className="fine">{since.slice(0, 4)}년 {day(since)}부터 쌓인 타석이고, 언더투수는 우투에 넣었어요.{few.length > 0 && ` ${few.join("·")} 상대는 100타석이 안 돼서 참고만 하세요.`}</p>
     </>
   );
 }

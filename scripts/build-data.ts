@@ -1,9 +1,9 @@
 /** data/ 에 쌓인 타석으로 화면용 JSON(public/data)을 만든다. npm run dev·build 때 자동으로 실행된다. */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Detail, Index, Pa, Season, Summary } from "../src/lib/types.ts";
+import type { Batter, Detail, Fixture, Index, Kind, Match, Pa, PaRow, Schedule, Season, Side, Summary } from "../src/lib/types.ts";
 import { classify, form, line, notes, rolling, WINDOW } from "../src/lib/stats.ts";
-import { DATA, dates, finder, loadDay, loadOfficial, loadPlayers, seasons } from "./store.ts";
+import { DATA, dates, finder, loadDay, loadFixtures, loadOfficial, loadPitchers, loadPlayers, seasons } from "./store.ts";
 
 const OUT = join(DATA, "..", "public", "data");
 const players = loadPlayers(), find = finder(players);
@@ -37,6 +37,26 @@ for (const s of use) for (const date of dates(s)) {
   }
 }
 
+// ── 선발 라인업과 투수 ────────────────────────────────────────────────────
+const pitchers = loadPitchers(), fixtures = loadFixtures();
+const handOf = (team: string, name: string) => pitchers[`${team}|${name}`]?.hand ?? null;
+/** 타석 순서로 되짚은 선발 라인업. 첫 타석 전에 교체된 선발은 교체 선수로 잡힌다 */
+const starters = (pa: PaRow[], side: 0 | 1) => {
+  const slot: string[] = [];
+  pa.filter((r) => r[1] === side).forEach((r, i) => { slot[i % 9] ??= r[2]; });
+  return slot;
+};
+const lastLineup = new Map<string, { date: string; names: string[] }[]>();
+for (const date of dates(season)) for (const g of Object.values(loadDay(date))) for (const side of [0, 1] as const) {
+  const names = starters(g.pa, side), team = side ? g.home : g.away;
+  if (names.length === 9) lastLineup.set(team, [...(lastLineup.get(team) ?? []), { date, names }]);
+}
+const now9 = new Map<string, string[]>();
+for (const [t, l] of lastLineup) now9.set(t, l.at(-1)!.names);
+for (const d of Object.keys(fixtures).sort()) for (const f of fixtures[d]) f.lineup.forEach((l, i) => { if (l) now9.set(i ? f.home : f.away, l); });
+const isL = (x: Pa) => handOf(x.opp, x.pitcher) === "L", isR = (x: Pa) => ["R", "U"].includes(handOf(x.opp, x.pitcher) ?? "");
+const kindsOf = (l: Pa[]) => l.map((x) => x.kind);
+
 const official = loadOfficial(season);
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "players"), { recursive: true });
@@ -51,16 +71,54 @@ for (const [id, l] of logs) {
   const mine: Season = { avg: t.avg, obp: t.obp, slg: t.slg, ops: t.ops, h: t.h, hr: t.hr, rbi: l.rbi };
   const p = players[id];
   list.push({
-    id, name: p.name, no: p.no, pos: p.pos, team: l.team, season: official[id] ?? mine, recent, strip,
+    id, name: p.name, no: p.no, pos: p.pos, team: l.team, season: official[id] ?? mine, recent, strip, order: (now9.get(l.team)?.indexOf(p.name) ?? -1) + 1 || null,
     from: now[now.length - strip.length].date, last: now[now.length - 1].date,
     form: strip.length === WINDOW ? form(kinds) : null, pa: now.length,
   });
   const roll = rolling(nowKinds);
   // 경기마다 마지막 타석 기준의 값만 남긴다
   const curve = roll.map((v, i): [string, number] => [now[i + WINDOW - 1].date, +v.toFixed(3)]).filter((x, i, a) => a[i + 1]?.[0] !== x[0]);
-  const detail: Detail = { pas: now.slice(-50).reverse(), last50: line(nowKinds.slice(-50)), before, curve, notes: notes(before, recent) };
+  const detail: Detail = { pas: now.slice(-50).reverse(), last50: line(nowKinds.slice(-50)), before, curve, notes: notes(before, recent), vsL: line(kindsOf(l.pas.filter(isL))), vsR: line(kindsOf(l.pas.filter(isR))) };
   writeFileSync(join(OUT, "players", `${id}.json`), JSON.stringify(detail));
 }
+// ── 경기 화면 ─────────────────────────────────────────────────────────────
+function side(date: string, team: string, opp: string, sp: string, names: string[] | null, confirmed: boolean): Side {
+  const hand = sp ? handOf(opp, sp) : null;
+  const seasonStart = `${season}-01-01`;
+  const recents: Kind[] = [], hands: Kind[] = [];
+  const batters = (names ?? []).map((name): Batter => {
+    const id = find(season, team, name) ?? null, past = (id && logs.get(id)?.pas.filter((x) => x.date < date)) || [];
+    const strip = kindsOf(past.filter((x) => x.date >= seasonStart)).slice(-WINDOW);
+    const vs = hand ? kindsOf(past.filter(hand === "L" ? isL : isR)) : [];
+    recents.push(...strip); hands.push(...vs);
+    return {
+      id: id && list.some((p) => p.id === id) ? id : null, name, strip, ops: line(strip).ops, form: strip.length === WINDOW ? form(kindsOf(past)) : null,
+      hand: hand ? line(vs) : null, sp: sp ? line(kindsOf(past.filter((x) => x.opp === opp && x.pitcher === sp))) : null,
+    };
+  });
+  return { team, confirmed, batters, recent: line(recents), hand: line(hands), against: sp ? { name: sp, hand } : null };
+}
+const days: Schedule["days"] = [];
+for (const date of [...new Set([...dates(season).slice(-3), ...Object.keys(fixtures)])].sort()) {
+  const played = loadDay(date), plan = new Map((fixtures[date] ?? []).map((f) => [f.id, f]));
+  const before = (team: string) => lastLineup.get(team)?.filter((x) => x.date < date).at(-1)?.names ?? null;
+  const games = [...new Set([...Object.keys(played), ...plan.keys()])].map((id): Match => {
+    const g = played[id], f: Partial<Fixture> = plan.get(id) ?? {}, away = g?.away ?? f.away!, home = g?.home ?? f.home!;
+    const real = ([0, 1] as const).map((s) => { const l = g ? starters(g.pa, s) : []; return f.lineup?.[s] ?? (l.length === 9 ? l : null); });
+    const first = (s: 0 | 1) => g?.pa.find((r) => r[1] === s)?.[3]; // 이 공격이 처음 만난 투수 = 상대 선발
+    const spHome = first(0) ?? f.sp?.[1] ?? "", spAway = first(1) ?? f.sp?.[0] ?? "";
+    return {
+      id, time: f.time ?? "", state: g?.state === "종료" ? "종료" : f.state ?? g?.state ?? "예정",
+      sides: [side(date, away, home, spHome, real[0] ?? before(away), !!real[0]), side(date, home, away, spAway, real[1] ?? before(home), !!real[1])],
+    };
+  });
+  if (games.length) days.push({ date, games });
+}
+const schedule: Schedule = { days, since: dates(use[0])[0] };
+writeFileSync(join(OUT, "games.json"), JSON.stringify(schedule));
+const noHand = new Set([...logs.values()].flatMap((l) => l.pas.filter((x) => !handOf(x.opp, x.pitcher)).map((x) => `${x.opp} ${x.pitcher}`)));
+if (noHand.size) console.log(`던지는 손을 모르는 투수 ${noHand.size}명: ${[...noHand].slice(0, 5).join(", ")}`);
+
 const index: Index = { season: +season, since, through, players: list };
 writeFileSync(join(OUT, "index.json"), JSON.stringify(index));
 console.log(`${season} 시즌 ${list.length}명, ${through}까지${missing.size ? `, ID 없는 선수 ${missing.size}명: ${[...missing].slice(0, 5).join(", ")}` : ""}`);

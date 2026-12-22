@@ -9,7 +9,9 @@ KBO 타자의 최근 20타석 성적과, 평소 대비 지금 폼을 보는 사�
 | `data/<시즌>/days/*.json` | 하루 단위 타석 원본. 지우지 않고 계속 쌓습니다 |
 | `data/2026/official.json` | 2026시즌 공식 누적 성적. 있으면 계산값 대신 씁니다 |
 | `data/players.json` | 선수 ID, 등번호, 포지션, 시즌별 소속팀 |
-| `scripts/collect.ts` | KBO 홈페이지에서 경기와 타석 수집 |
+| `data/pitchers.json` | 투수별 던지는 손 (L 좌투, R 우투, U 언더) |
+| `data/fixtures.json` | 오늘부터 이틀 뒤까지의 예고 선발과 확정 라인업 |
+| `scripts/collect.ts` | KBO 홈페이지에서 경기, 타석, 선발, 라인업 수집. 구속·구종은 네이버에서 받아지면 덧붙임 |
 | `scripts/build-data.ts` | 원본으로 화면용 `public/data` 생성 (dev·build 때 자동 실행) |
 | `src/lib/stats.ts` | 결과 분류, 타율·출루율·장타율, 폼 판정 |
 | `src/lib/relay.ts` | 문자중계 해석 |

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Day, Player } from "../src/lib/types.ts";
+import type { Day, Fixture, Pitcher, Player } from "../src/lib/types.ts";
 
 export const DATA = join(import.meta.dirname, "..", "data");
 const json = JSON.stringify;
@@ -9,6 +9,12 @@ const read = <T>(path: string, empty: T): T => (existsSync(path) ? JSON.parse(re
 export const loadPlayers = () => read<Record<string, Player>>(join(DATA, "players.json"), {});
 export const savePlayers = (p: Record<string, Player>) =>
   writeFileSync(join(DATA, "players.json"), `{\n${Object.keys(p).sort().map((k) => `"${k}":${json(p[k])}`).join(",\n")}\n}\n`);
+export const loadPitchers = () => read<Record<string, Pitcher>>(join(DATA, "pitchers.json"), {});
+export const savePitchers = (p: Record<string, Pitcher>) =>
+  writeFileSync(join(DATA, "pitchers.json"), `{\n${Object.keys(p).sort().map((k) => `"${k}":${json(p[k])}`).join(",\n")}\n}\n`);
+/** 선발·라인업 예고. 며칠치만 두고 지난 날짜는 지운다 */
+export const loadFixtures = () => read<Record<string, Fixture[]>>(join(DATA, "fixtures.json"), {});
+export const saveFixtures = (f: Record<string, Fixture[]>) => writeFileSync(join(DATA, "fixtures.json"), `${JSON.stringify(f, null, 1)}\n`);
 export const loadOfficial = (season: string) => read<Record<string, import("../src/lib/types.ts").Season>>(join(DATA, season, "official.json"), {});
 
 export const seasons = () => readdirSync(DATA).filter((x) => /^\d{4}$/.test(x)).sort();

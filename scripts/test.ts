@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { atLeast, classify, form, line, notes, rolling } from "../src/lib/stats.ts";
 import { parsePas, relayLines } from "../src/lib/relay.ts";
-import type { Kind } from "../src/lib/types.ts";
+import { attach, pitches } from "../src/lib/naver.ts";
+import type { Kind, PaRow } from "../src/lib/types.ts";
 import { dates, finder, loadDay, loadOfficial, loadPlayers, seasons } from "./store.ts";
 
 test("결과 분류", () => {
@@ -42,6 +43,16 @@ test("문자중계: 투수 교체, 도루, 진루, 희생플라이, 만루 처�
     [0, "힐리어드", "백정현", 1, 1, 1], [0, "김현수", "백정현", 1, 2, 1], [1, "김지찬", "고영표", 0, 0, 1],
   ]);
   assert.deepEqual(relayLines('<span id="rptLiveText2_a_0" class="x">나</span><span id="rptLiveText1_a_1">다<br /></span><span id="rptLiveText1_a_0">가</span>'), ["가", "다", "나"]);
+});
+
+test("네이버 구속·구종: 확실히 같은 타석에만 붙인다", () => {
+  const at = (name: string, text: string, speed: string) => [{ type: 8, batterRecord: { name } }, { type: 1, speed: "130", stuff: "커브" }, { type: 1, speed, stuff: "직구" }, { type: 13, text: `${name} : ${text}` }];
+  const relay = { result: { textRelayData: { textRelays: [{ homeOrAway: "1", textOptions: [...at("구자욱", "삼진 아웃", "151"), ...at("디아즈", "볼넷", "148"), ...at("디아즈", "볼넷", "140")] }] } } };
+  const row = (name: string, text: string): PaRow => [1, 1, name, "투수", text, 0, 0, 2];
+  const pa = [row("구자욱", "삼진 아웃"), row("디아즈", "볼넷"), row("강민호", "삼진 아웃")];
+  assert.equal(attach(pa, pitches(relay, 1)), 1);
+  assert.deepEqual(pa[0].slice(8), ["151", "직구"]);
+  assert.equal(pa[1].length, 8);
 });
 
 test("쌓인 데이터: 모든 타자의 ID를 찾고, 홈런 합이 공식 기록을 넘지 않는다", () => {
