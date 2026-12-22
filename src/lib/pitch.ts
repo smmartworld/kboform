@@ -22,7 +22,7 @@ export function total(l: Outing[], constant: number): PitchLine {
   const walks = kinds.filter((k) => k === "BB" || k === "IBB").length;
   const won = (d: string) => l.filter((x) => x.dec === d).length;
   return {
-    g: l.length, gs: l.filter((x) => x.sp).length, outs, r: sum((x) => x.r), er, np: sum((x) => x.np), w: won("승"), l: won("패"), s: won("세"), h: won("홀"), vs,
+    g: l.length, gs: l.filter((x) => x.sp).length, outs, r: sum((x) => x.r), er, np: sum((x) => x.np), w: won("승"), l: won("패"), s: won("세"), h: won("홀"), vs, walks,
     era: outs ? (er * 27) / outs : er ? Infinity : null, fip: outs ? fipRaw(vs, outs) + constant : null, whip: outs ? ((vs.h + walks) * 3) / outs : null,
   };
 }

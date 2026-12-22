@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { Cell, Form, OutingCell, Streak } from "@/lib/types";
+import type { Cell, Form, OutingCell, Role, Streak } from "@/lib/types";
 import { gap, innings, toneOf } from "@/lib/pitch";
 import { CODE } from "@/lib/types";
 
@@ -28,11 +28,11 @@ function Cell({ x, dated, dim }: { x: OutingCell; dated?: boolean; dim?: boolean
   return (
     <i className={`${TONE[`${toneOf(x)}`]}${dim ? " past" : ""}`} title={`${day(x.date)} ${x.opp}전`}>
       {dated && <small>{day(x.date)} {x.opp}</small>}
-      <b>{innings(x.outs)}<em>이닝</em></b><b>{x.np}<em>구</em></b><span className="sub"><span>{runs(x.r)}</span> <span>{x.k}K</span></span>
+      <b>{innings(x.outs)}<em>이닝</em></b><b>{x.r ? <>{x.r}<em>실점</em></> : "무실점"}</b><span className="sub"><span>{x.np}구</span> <span>{x.k}K</span></span>
     </i>
   );
 }
-/** 선발 띠. 이닝과 투구 수를 크게 쓰고, 칸 사이에 며칠 쉬었는지 적는다 */
+/** 선발 띠. 이닝과 실점을 크게 쓰고, 칸 사이에 며칠 쉬었는지 적는다 */
 export function Starts({ list, big, on }: { list: OutingCell[]; big?: boolean; on?: (x: OutingCell) => boolean }) {
   return (
     <span className={big ? "starts big" : "starts"}>
@@ -46,7 +46,7 @@ export function Starts({ list, big, on }: { list: OutingCell[]; big?: boolean; o
 /** 불펜의 최근 등판 하나하나 (상세 화면) */
 export const Outings = ({ list }: { list: OutingCell[] }) => <span className="outings">{list.map((x, i) => <Cell key={i} x={x} dated />)}</span>;
 
-/** 불펜 달력. 하루가 한 칸이고, 던진 날은 투구 수와 이닝을 적는다 */
+/** 불펜 달력. 하루가 한 칸이고, 던진 날은 이닝과 투구 수를 적는다 */
 export function Calendar({ list, days, big, on }: { list: OutingCell[]; days: string[]; big?: boolean; on?: (x: OutingCell) => boolean }) {
   const used = list.filter((x) => days.includes(x.date)), last = list[list.length - 1];
   if (!used.length) return <span className="calendar none">최근 {days.length}일 등판 없음. 마지막은 {day(last.date)} {innings(last.outs)}이닝 {last.np}구</span>;
@@ -57,13 +57,20 @@ export function Calendar({ list, days, big, on }: { list: OutingCell[]; days: st
         return (
           <span key={d}>
             <small>{big ? day(d) : "일월화수목금토"[date]}</small>
-            {one ? <i className={`${TONE[`${Math.min(...x.map(toneOf)) as 1}`]}${on && !x.some(on) ? " past" : ""}`} title={`${day(d)} ${one.opp}전 ${runs(x.reduce((a, y) => a + y.r, 0))}`}><b>{x.reduce((a, y) => a + y.np, 0)}{big && <em>구</em>}</b><span className="sub">{innings(x.reduce((a, y) => a + y.outs, 0))}{big && "이닝"}</span></i> : <i />}
+            {one ? <i className={`${TONE[`${Math.min(...x.map(toneOf)) as 1}`]}${on && !x.some(on) ? " past" : ""}`} title={`${day(d)} ${one.opp}전 ${runs(x.reduce((a, y) => a + y.r, 0))}`}><b>{innings(x.reduce((a, y) => a + y.outs, 0))}{big && <em>이닝</em>}</b><span className="sub">{x.reduce((a, y) => a + y.np, 0)}<em>구</em></span></i> : <i />}
           </span>
         );
       })}
     </span>
   );
 }
+
+const COLORS: Record<Role, [string, string][]> = {
+  선발: [["good", "6이닝 3자책 이하, 5이닝 무실점"], ["", "보통"], ["bad", "4실점 이상, 4이닝 미만"], ["worst", "크게 무너짐"]],
+  불펜: [["good", "무실점"], ["bad", "1실점"], ["worst", "2실점 이상"]],
+};
+/** 투수 칸의 색 설명 */
+export const ColorKey = ({ role, note }: { role: Role; note?: string }) => <ul className="colors" aria-label="칸 색 설명">{COLORS[role].map(([c, t]) => <li key={t}><i className={`swatch ${c}`} />{t}</li>)}{note && <li>{note}</li>}</ul>;
 
 /** 띠 아래 한 줄: 이어지는 흐름과 직전 타석들 */
 export function Flow({ streaks, lately, lead }: { streaks: Streak[]; lately: string[]; lead?: string }) {

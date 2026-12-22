@@ -61,7 +61,7 @@ small { font-size: 12.5px; color: var(--sub); font-weight: 400; }
 .starts i, .outings i, .calendar i { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 5px; font-style: normal; line-height: 1.3; letter-spacing: -.02em; background: var(--out); color: #3c434d; white-space: nowrap; min-width: 0; }
 .starts em, .outings em, .calendar em { font-style: normal; font-weight: 500; font-size: .78em; }
 .starts b, .outings b, .calendar b { font-weight: 700; }
-.sub { font-size: 12px; } .starts .sub, .outings .sub { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 4px; margin-top: 1px; }
+.sub { font-size: 12.5px; } .starts .sub, .outings .sub { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 4px; margin-top: 1px; }
 .starts .good, .outings .good, .calendar .good { background: #fadcd7; color: #6b1a12; } .starts .bad, .outings .bad, .calendar .bad { background: #c9ddf2; color: #12365c; } .starts .worst, .outings .worst, .calendar .worst { background: #2f6fae; color: #fff; }
 .starts .past, .calendar .past { opacity: .32; }
 .starts { display: flex; align-items: stretch; }
@@ -75,13 +75,14 @@ small { font-size: 12.5px; color: var(--sub); font-weight: 400; }
 .calendar { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; }
 .calendar > span { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .calendar small { font-size: 11px; line-height: 1.4; }
-.calendar i { align-self: stretch; height: 40px; font-size: 14px; } .calendar i:empty { background: none; border: 1px solid var(--line); }
+.calendar i { align-self: stretch; height: 42px; font-size: 15px; } .calendar .sub { font-size: 12px; } .calendar i:empty { background: none; border: 1px solid var(--line); }
 .calendar.none { display: flex; align-items: center; min-height: 40px; font-size: 14px; color: var(--sub); }
 .calendar.big { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 4px; margin-top: 12px; } .calendar.big i { height: 50px; font-size: 16px; }
 .rest { white-space: nowrap; } .rest b { color: var(--ink); }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
 .trio.four { grid-template-columns: repeat(4, 1fr); margin-top: 16px; }
 .trio dt { font-size: 13px; color: var(--sub); } .trio dd { font-size: 20px; font-weight: 700; letter-spacing: -.03em; }
+.colors { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 14px; font-size: 13px; color: var(--sub); } .colors li { display: flex; align-items: center; gap: 6px; } .colors .swatch { width: 14px; height: 14px; border-radius: 3px; }
 .swatch { display: inline-block; width: 18px; height: 18px; border-radius: 4px; background: var(--out); }
 .swatch.good { background: #fadcd7; } .swatch.bad { background: #c9ddf2; } .swatch.worst { background: #2f6fae; }
 .log .sum { font-weight: 500; color: var(--ink); margin-left: 6px; }
@@ -215,7 +216,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 @media (max-width: 480px) {
   .starts i { font-size: 14px; } .starts .sub { font-size: 11.5px; } .starts.big i { font-size: 15.5px; } .starts.big .gap, .starts .gap { flex-basis: 23px; font-size: 11px; }
   .starts.big small { font-size: 11px; letter-spacing: -.04em; }
-  .calendar { gap: 2px; } .calendar:not(.big) i { font-size: 12.5px; } .calendar:not(.big) .sub { font-size: 11px; }
+  .calendar { gap: 2px; } .calendar:not(.big) i { font-size: 12.5px; } .calendar:not(.big) .sub { font-size: 11px; } .calendar:not(.big) .sub em { display: none; } .starts .sub { flex-direction: column; align-items: center; }
   .trio dd { font-size: 17px; }
   .pit-flow { flex-direction: column; gap: 2px; }
   .asof { display: none; }

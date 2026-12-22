@@ -6,7 +6,7 @@ import { calendar, CALENDAR, era, innings, restOf } from "@/lib/pitch";
 import { cellOf } from "@/lib/stats";
 import { bases, WEEK } from "./Detail";
 import { handTag } from "./Pitchers";
-import { Calendar, day, FormTag, Logo, MARK, Outings, pct, rate, Starts, Strip } from "./ui";
+import { Calendar, ColorKey, day, FormTag, Logo, MARK, Outings, pct, rate, Starts, Strip } from "./ui";
 
 const per9 = (l: PitchLine) => (l.outs ? ((l.vs.k * 27) / l.outs).toFixed(1) : "-");
 
@@ -35,6 +35,7 @@ export default function PitcherDetail({ p, index, back, on }: { p: PitcherSummar
       <section className="now">
         <div className="now-head"><h2>최근 {n}번 등판</h2><span>{list.length > 1 ? `${day(list[0].date)}~${day(p.last)}` : day(p.last)}</span></div>
         {p.role === "선발" ? <Starts list={list} big /> : <Outings list={list} />}
+        <ColorKey role={p.role} />
         {p.streaks.length > 0 && <span className="flow"><span>{p.streaks.map((x) => <b key={x.text} className={x.good ? "good" : "bad"}>{x.text}</b>)}</span></span>}
         <dl className="big4">
           {([["ERA", era(r.era)], ["FIP", era(r.fip)], ["WHIP", era(r.whip)], ["9이닝당 삼진", per9(r)]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
@@ -85,7 +86,7 @@ export default function PitcherDetail({ p, index, back, on }: { p: PitcherSummar
 function Compare({ p, index }: { p: PitcherSummary; index: Index }) {
   const sr = index.series[p.team], cols: [string, PitchLine][] = [["이번 시리즈", p.series], ["최근 7일", p.week], [`${p.recent.g}번 등판`, p.recent], ["시즌", p.season]];
   const rows: [string, (l: PitchLine) => string][] = [
-    ["ERA", (l) => era(l.era)], ["FIP", (l) => era(l.fip)], ["WHIP", (l) => era(l.whip)], ["이닝", (l) => (l.g ? innings(l.outs) : "-")], ["실점(자책)", (l) => (l.g ? `${l.r}(${l.er})` : "-")],
+    ["ERA", (l) => era(l.era)], ["FIP", (l) => era(l.fip)], ["WHIP", (l) => era(l.whip)], ...(p.role === "선발" ? [["삼진-볼넷", (l) => (l.vs.pa ? `${Math.round(((l.vs.k - l.walks) / l.vs.pa) * 100)}%` : "-")] as [string, (l: PitchLine) => string]] : []), ["이닝", (l) => (l.g ? innings(l.outs) : "-")], ["실점(자책)", (l) => (l.g ? `${l.r}(${l.er})` : "-")],
     ["피안타율", (l) => rate(l.vs.avg)], ["피OPS", (l) => rate(l.vs.ops)], ["피홈런", (l) => (l.g ? `${l.vs.hr}` : "-")], ["삼진 비율", (l) => pct(l.vs.k, l.vs.pa)], ["볼넷·사구", (l) => pct(l.vs.bb, l.vs.pa)],
   ];
   return (
@@ -94,7 +95,7 @@ function Compare({ p, index }: { p: PitcherSummary; index: Index }) {
         <thead><tr><th scope="col"><span className="sr">항목</span></th>{cols.map(([k]) => <th key={k} scope="col">{k}</th>)}</tr></thead>
         <tbody>{rows.map(([k, f]) => <tr key={k}><th scope="row">{k}</th>{cols.map(([c, l], i) => <td key={c} className={i < 3 ? "me" : undefined}>{f(l)}</td>)}</tr>)}</tbody>
       </table>
-      <p className="fine">이번 시리즈는 {p.team}의 {sr.from === sr.to ? day(sr.from) : `${day(sr.from)}~${day(sr.to)}`} {sr.opp}전, 최근 7일은 {day(index.weekFrom)}~{day(index.through)}이에요. 등판이 없으면 -로 나와요.</p>
+      <p className="fine">이번 시리즈는 {p.team}의 {sr.from === sr.to ? day(sr.from) : `${day(sr.from)}~${day(sr.to)}`} {sr.opp}전, 최근 7일은 {day(index.weekFrom)}~{day(index.through)}이에요. 등판이 없으면 -로 나와요.{p.role === "선발" && " 삼진-볼넷은 삼진 비율에서 볼넷 비율을 뺀 값이고, 높을수록 좋아요. 2026년 선발에게는 이후 ERA와 가장 잘 맞은 지표였어요."}</p>
     </>
   );
 }
