@@ -24,7 +24,7 @@ export default function Detail({ p, index, back }: { p: Summary; index: Index; b
   const n = p.recent.pa;
   return (
     <article className="detail">
-      <a className="back" href={`#${back}`}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 3.5 6l4 4" /></svg>{back.startsWith("games") ? "경기" : "목록"}</a>
+      <a className="back" href={`#${back}`}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 3.5 6l4 4" /></svg>{back.startsWith("batters") ? "목록" : "경기"}</a>
       <div className="title"><Logo team={p.team} /><h1>{p.name}</h1><span>{p.team} {p.pos}{p.no !== null && ` No.${p.no}`}</span></div>
 
       <section className="now">

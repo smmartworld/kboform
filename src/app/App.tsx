@@ -35,7 +35,7 @@ export default function App({ index }: { index: Index }) {
   const [range, setRange] = useState<Range>("recent");
   const [pos, setPos] = useState("전체");
   const [query, setQuery] = useState("");
-  const [hash, setHash] = useState("");
+  const [hash, setHash] = useState<string | null>(null); // 주소를 읽기 전에는 null
   // 화면별 스크롤 위치. 선수 화면에서 돌아오면 보던 자리로 간다
   const scroll = useRef<Record<string, number>>({});
 
@@ -47,13 +47,13 @@ export default function App({ index }: { index: Index }) {
     addEventListener("hashchange", read);
     return () => removeEventListener("hashchange", read);
   }, []);
-  const [page, date, game, bat] = hash.split("/");
+  const [page, date, game, bat] = (hash ?? "").split("/");
   const player = index.players.find((p) => p.id === page) ?? null;
-  const view = player ? player.id : page === "games" ? "games" : "";
+  const view = player ? player.id : page === "batters" ? "batters" : "games"; // 첫 화면은 경기
   useEffect(() => { scrollTo(0, scroll.current[view] ?? 0); }, [view]);
 
-  const [from, setFrom] = useState("");
-  if (!player && from !== hash) setFrom(hash); // 선수 화면의 '뒤로'가 갈 곳
+  const [from, setFrom] = useState("batters"); // 선수 링크로 바로 들어오면 타자 목록으로 돌아간다
+  if (hash !== null && !player && from !== hash) setFrom(hash); // 선수 화면의 '뒤로'가 갈 곳
 
   const groups = useMemo(() => {
     const q = query.trim(), limit = Date.parse(index.through) - IDLE_DAYS * 864e5;
@@ -73,7 +73,7 @@ export default function App({ index }: { index: Index }) {
     <>
       <header className="top"><div className="wrap">
         <a className="brand" href="#">크보폼체크</a>
-        <nav aria-label="화면"><a href="#" aria-current={view !== "games" ? "page" : undefined}>타자</a><a href="#games" aria-current={view === "games" ? "page" : undefined}>경기</a></nav>
+        <nav aria-label="화면"><a href="#games" aria-current={view === "games" ? "page" : undefined}>경기</a><a href="#batters" aria-current={view !== "games" ? "page" : undefined}>타자</a></nav>
         <span className="asof">{index.season} 정규시즌, {day(index.through)} 경기까지</span>
       </div></header>
       <main className="wrap" onClickCapture={(e) => { if ((e.target as Element).closest("a.row")) scroll.current[view] = scrollY; }}>
