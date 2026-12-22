@@ -1,4 +1,4 @@
-import type { BoxRow, PaRow } from "./types.ts";
+import type { BoxRow, PaRow, PitRow } from "./types.ts";
 
 /**
  * KBO 홈페이지 문자중계 한 페이지에서 타석과 경기 기록을 뽑는다.
@@ -62,10 +62,57 @@ export function parsePas(lines: string[], starters: [string, string]): PaRow[] {
 
 const cells = (html: string) => [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((r) => [...r[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => clean(c[1])));
 
-export function parseRelay(html: string): { pa: PaRow[]; box: BoxRow[] } {
+/** 투수 표 한 줄. 저장할 기록과, 타석 기록과 맞춰볼 [피안타, 홈런, 삼진] */
+export interface PitLine { row: PitRow; check: [number, number, number] }
+/** "4 2/3", "1/3", "4.2" → 아웃 수 */
+export const toOuts = (s: string) => {
+  const m = s.trim().match(/^(?:(\d+)(?!\/))?(?:[ .]?(\d)(?:\/3)?)?$/);
+  if (!s.trim() || !m) throw new Error(`이닝을 읽지 못함: ${s}`);
+  return +(m[1] ?? 0) * 3 + +(m[2] ?? 0);
+};
+
+export function parseRelay(html: string): { pa: PaRow[]; box: BoxRow[]; pit: PitLine[] } {
   const table = (first: string) => [...html.matchAll(new RegExp(`<table[^>]*summary="${first}[^>]*>([\\s\\S]*?)</table>`, "g"))].map((m) => cells(m[1]).filter((r) => r.length > 5 && /^\d/.test(r[1])));
   const batters = table("타자,타수,득점,안타,홈런"), pitchers = table("이닝,타자,투구");
   if (batters.length !== 2 || pitchers.length !== 2) throw new Error("라인업 표를 찾지 못함");
   const box = batters.flatMap((rows, s) => rows.map((r): BoxRow => [s as 0 | 1, r[0], +r[1], +r[2], +r[3], +r[4], +r[5], +r[6]]));
-  return { pa: parsePas(relayLines(html), [pitchers[0][0]?.[0] ?? "", pitchers[1][0]?.[0] ?? ""]), box };
+  // 투수, 이닝, 타자, 투구, 타수, 안타, 홈런, 희타, 볼넷, 삼진, 실점, 자책
+  const pit = pitchers.flatMap((rows, s) => rows.map((r): PitLine => ({ row: [s as 0 | 1, r[0], toOuts(r[1]), +r[2], +r[3], +r[10], +r[11]], check: [+r[5], +r[6], +r[9]] })));
+  return { pa: parsePas(relayLines(html), [pitchers[0][0]?.[0] ?? "", pitchers[1][0]?.[0] ?? ""]), box, pit };
+}
+
+const DECISION: Record<string, string> = { 승: "승", 패: "패", 세: "세", 홀드: "홀" };
+/** 경기가 끝난 뒤의 공식 기록표(GetBoxScoreScroll). 문자중계 표에 없는 승·패·세·홀이 있다 */
+export function parseBox(json: string): PitLine[] {
+  const teams = (JSON.parse(json).arrPitcher ?? []) as { table: string }[];
+  if (teams.length !== 2) throw new Error("투수 기록표가 없음");
+  return teams.flatMap(({ table }, s) => {
+    const t = JSON.parse(table) as { headers: { row: { Text: string }[] }[]; rows: { row: { Text: string }[] }[] };
+    const head = t.headers[0].row.map((c) => clean(c.Text));
+    return t.rows.map(({ row }): PitLine => {
+      const get = (k: string) => { const i = head.indexOf(k); if (i < 0) throw new Error(`투수 기록표에 ${k} 칸이 없음`); return clean(row[i].Text); };
+      const r: PitRow = [s as 0 | 1, get("선수명"), toOuts(get("이닝")), +get("타자"), +get("투구수"), +get("실점"), +get("자책")];
+      const d = DECISION[get("결과")];
+      if (d) r.push(d);
+      return { row: r, check: [+get("피안타"), +get("홈런"), +get("삼진")] };
+    });
+  });
+}
+
+/**
+ * 공식 '상대 타자' 수대로 타석을 등판 순서에 나눠 투수 이름을 맞춘다.
+ * 투수가 바뀐 직후의 첫 타자와, 한 팀에 이름이 같은 두 투수를 바로잡는다.
+ * 타석 수가 다르면 건드리지 않는다.
+ */
+export function assign(pa: PaRow[], pit: PitRow[]): boolean {
+  let ok = true;
+  for (const team of [0, 1] as const) {
+    const rows = pa.filter((r) => r[1] !== team), staff = pit.filter((r) => r[0] === team);
+    if (staff.reduce((a, r) => a + r[3], 0) !== rows.length) { ok = false; continue; }
+    let i = 0;
+    for (const p of staff) for (let n = 0; n < p[3]; n++, i++) {
+      if (!rows[i][3].startsWith(`${p[1]}(`)) rows[i][3] = p[1]; // 이미 '이승현(좌)'로 나뉜 이름은 되돌리지 않는다
+    }
+  }
+  return ok;
 }

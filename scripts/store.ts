@@ -27,8 +27,8 @@ export const loadDay = (date: string) => read<Day>(dayPath(date), {});
 /** 타석 하나를 한 줄로 저장해서 깃 변경분이 작게 남는다. 바뀐 게 없으면 쓰지 않는다. */
 export function saveDay(date: string, day: Day): boolean {
   const body = `{\n${Object.keys(day).sort().map((id) => {
-    const { state, away, home, box, pa } = day[id];
-    return `"${id}":{"state":${json(state)},"away":${json(away)},"home":${json(home)},"box":${json(box)},"pa":[\n${pa.map((r) => json(r)).join(",\n")}\n]}`;
+    const { state, away, home, box, pa, pit } = day[id];
+    return `"${id}":{"state":${json(state)},"away":${json(away)},"home":${json(home)},"box":${json(box)},${pit ? `"pit":${json(pit)},` : ""}"pa":[\n${pa.map((r) => json(r)).join(",\n")}\n]}`;
   }).join(",\n")}\n}\n`;
   const path = dayPath(date);
   if (existsSync(path) && readFileSync(path, "utf8") === body) return false;

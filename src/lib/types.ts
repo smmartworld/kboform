@@ -8,9 +8,13 @@ export const TEAM_OF: Record<string, string> = Object.fromEntries(Object.entries
 export type PaRow = [number, 0 | 1, string, string, string, number, number, number, string?, string?];
 /** 경기 기록 한 줄. [초(0)/말(1), 타자, 타수, 득점, 안타, 홈런, 타점, 도루] */
 export type BoxRow = [0 | 1, string, number, number, number, number, number, number];
-export interface Game { state: "종료" | "진행"; away: string; home: string; pa: PaRow[]; box: BoxRow[] }
+/** 투수 기록 한 줄, 등판 순서대로. [원정(0)/홈(1) 투수, 이름, 아웃 수, 상대 타자, 투구 수, 실점, 자책, 승·패·세·홀] */
+export type PitRow = [0 | 1, string, number, number, number, number, number, string?];
+export interface Game { state: "종료" | "진행"; away: string; home: string; pa: PaRow[]; box: BoxRow[]; pit?: PitRow[] }
 export type Day = Record<string, Game>;
-export interface Player { name: string; no: number | null; pos: string; teams: Record<string, string[]> }
+/** 치는 손. S는 양타, null은 KBO에도 없는 경우 */
+export type Bat = "L" | "R" | "S";
+export interface Player { name: string; no: number | null; pos: string; teams: Record<string, string[]>; bat?: Bat | null }
 
 export type Kind = "1B" | "2B" | "3B" | "HR" | "BB" | "IBB" | "HBP" | "K" | "OUT" | "SF" | "SH" | "ROE" | "INT";
 export type Cell = Kind | "GB" | "FB" | "LD" | "DP";

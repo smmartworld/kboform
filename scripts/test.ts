@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hitChance } from "../src/lib/hit.ts";
 import { atLeast, cellOf, classify, form, line, notes, rolling, short, streaks } from "../src/lib/stats.ts";
-import { parsePas, relayLines } from "../src/lib/relay.ts";
+import { assign, parseBox, parsePas, relayLines, toOuts } from "../src/lib/relay.ts";
 import { attach, pitches } from "../src/lib/naver.ts";
-import type { Kind, PaRow } from "../src/lib/types.ts";
+import type { Kind, PaRow, PitRow } from "../src/lib/types.ts";
 import { dates, finder, loadDay, loadOfficial, loadPlayers, seasons } from "./store.ts";
 
 test("결과 분류", () => {
@@ -59,6 +59,23 @@ test("문자중계: 투수 교체, 도루, 진루, 희생플라이, 만루 처�
     [0, "힐리어드", "백정현", 1, 1, 1], [0, "김현수", "백정현", 1, 2, 1], [1, "김지찬", "고영표", 0, 0, 1],
   ]);
   assert.deepEqual(relayLines('<span id="rptLiveText2_a_0" class="x">나</span><span id="rptLiveText1_a_1">다<br /></span><span id="rptLiveText1_a_0">가</span>'), ["가", "다", "나"]);
+});
+
+test("투수 기록표: 이닝, 승패, 등판 순서대로 타석 나누기", () => {
+  assert.deepEqual(["4 2/3", "1/3", "4.2", "0.1", "6", "0", "10"].map(toOuts), [14, 1, 14, 1, 18, 0, 30]);
+  assert.throws(() => toOuts(""));
+  const head = ["선수명", "등판", "결과", "이닝", "타자", "투구수", "피안타", "홈런", "4사구", "삼진", "실점", "자책"], row = (l: string[]) => ({ row: l.map((Text) => ({ Text })) });
+  const table = (...l: string[][]) => ({ table: JSON.stringify({ headers: [row(head)], rows: l.map(row) }) });
+  const box = parseBox(JSON.stringify({ arrPitcher: [
+    table(["왕옌청", "선발", "승", "2/3", "2", "9", "0", "0", "0", "1", "0", "0"], ["장유호", "1.3", "홀드", "1/3", "1", "3", "0", "0", "0", "0", "0", "0"]),
+    table(["이승현", "선발", "패", "0", "1", "4", "1", "0", "0", "0", "1", "1"], ["김재윤", "1.2", "&nbsp;", "1/3", "1", "3", "0", "0", "0", "0", "0", "0"], ["이승현", "1.3", "세", "2/3", "2", "7", "0", "0", "0", "1", "0", "0"]),
+  ] }));
+  assert.deepEqual(box.map((x) => x.row), [[0, "왕옌청", 2, 2, 9, 0, 0, "승"], [0, "장유호", 1, 1, 3, 0, 0, "홀"], [1, "이승현", 0, 1, 4, 1, 1, "패"], [1, "김재윤", 1, 1, 3, 0, 0], [1, "이승현", 2, 2, 7, 0, 0, "세"]]);
+  const pit = box.map((x) => x.row) as PitRow[];
+  const pa = [..."aaaabbb"].map((s, i): PaRow => [1, s === "a" ? 0 : 1, `타자${i}`, i === 3 ? "이승현(좌)" : "틀린이름", "삼진 아웃", 0, 0, 1]);
+  assert.equal(assign(pa, pit), true);
+  assert.deepEqual(pa.map((r) => r[3]), ["이승현", "김재윤", "이승현", "이승현(좌)", "왕옌청", "왕옌청", "장유호"]);
+  assert.equal(assign(pa.slice(1), pit), false);
 });
 
 test("네이버 구속·구종: 확실히 같은 타석에만 붙인다", () => {

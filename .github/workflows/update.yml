@@ -9,6 +9,13 @@ on:
     - cron: '17 3 1,15 1,2,11,12 *'
   workflow_dispatch:
     inputs:
+      mode:
+        description: 할 일
+        type: choice
+        options:
+          - 경기 수집
+          - 투수 기록 채우기
+        default: 경기 수집
       from:
         description: 시작일 (예 2026-03-28, 비우면 최근 경기만)
         required: false
@@ -26,7 +33,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,7 +47,8 @@ jobs:
         env:
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
-        run: node scripts/collect.ts ${FROM:+"$FROM" "$TO"}
+          PITCHERS: ${{ inputs.mode == '투수 기록 채우기' && '1' || '' }}
+        run: node scripts/collect.ts ${PITCHERS:+--pitchers} ${FROM:+"$FROM" "$TO"}
       - name: 저장
         if: always()
         run: |

@@ -4,12 +4,14 @@
  *   npm run collect                          최근 나흘 + 아직 못 받은 지난 경기
  *   npm run collect -- 2026-03-28 2026-05-17 기간을 지정해서 채우기
  *
+ *   npm run collect -- --pitchers            투수 기록이 빈 지난 경기와 타자의 치는 손 채우기 (기간도 지정 가능)
+ *
  * 받는 데 실패한 경기는 기존 기록을 그대로 둔다. 빈 값으로 덮어쓰지 않는다.
  */
-import type { Day, Fixture, Game, Hand } from "../src/lib/types.ts";
+import type { Bat, Day, Fixture, Game, Hand, PitRow } from "../src/lib/types.ts";
 import { TEAMS } from "../src/lib/types.ts";
 import { line, classify } from "../src/lib/stats.ts";
-import { parseRelay } from "../src/lib/relay.ts";
+import { assign, parseBox, parseRelay, type PitLine, toOuts } from "../src/lib/relay.ts";
 import { attach, pitches, type Relay } from "../src/lib/naver.ts";
 import { dates, finder, loadDay, loadFixtures, loadPitchers, loadPlayers, saveDay, saveFixtures, savePitchers, savePlayers } from "./store.ts";
 
@@ -103,8 +105,13 @@ async function collectDay(date: string): Promise<{ day: Day; failed: number }> {
     if (!["2", "3"].includes(g.GAME_STATE_SC) || day[g.G_ID]?.state === "종료") continue;
     try {
       const html = await request(`/Game/LiveTextView2.aspx?leagueId=1&seriesId=0&gameId=${g.G_ID}&gyear=${date.slice(0, 4)}`);
-      const { pa, box } = parseRelay(html);
+      const { pa, box, pit } = parseRelay(html);
       const game: Game = { state: g.GAME_STATE_SC === "3" ? "종료" : "진행", away, home, pa, box };
+      let lines = pit;
+      if (game.state === "종료") {
+        try { lines = await official(g.G_ID); } catch (e) { console.warn(`  ${g.G_ID} 승패 기록 없이 저장: ${(e as Error).message}`); }
+      }
+      pitching(g.G_ID, game, lines);
       if (game.state === "종료") { check(g.G_ID, game); await speeds(g.G_ID, game); }
       if (pa.length >= (day[g.G_ID]?.pa.length ?? 0)) day[g.G_ID] = game;
     } catch (e) {
@@ -113,6 +120,21 @@ async function collectDay(date: string): Promise<{ day: Day; failed: number }> {
     }
   }
   return { day, failed };
+}
+
+const official = async (id: string) => parseBox(await request("/ws/Schedule.asmx/GetBoxScoreScroll", { leId: "1", srId: "0", seasonId: id.slice(0, 4), gameId: id }));
+
+/** 투수 기록을 붙이고, 타석의 투수 이름을 공식 등판 순서에 맞춘 뒤 대조한다 */
+function pitching(id: string, g: Game, lines: PitLine[]) {
+  g.pit = lines.map((x) => x.row);
+  const matched = assign(g.pa, g.pit);
+  if (g.state !== "종료") return;
+  if (!matched) console.warn(`  ${id} 상대 타자 수가 타석 수와 달라 투수 이름을 맞추지 않음`);
+  for (const { row, check } of lines) {
+    if (lines.some((x) => x.row !== row && x.row[0] === row[0] && x.row[1] === row[1])) continue; // 한 경기에 나온 동명이인
+    const l = line(g.pa.filter((r) => r[1] !== row[0] && r[3] === row[1]).map((r) => classify(r[4])));
+    if (l.h !== check[0] || l.hr !== check[1] || l.k !== check[2]) console.warn(`  ${id} ${row[1]} 대조 차이: 안타 ${l.h}/${check[0]} 홈런 ${l.hr}/${check[1]} 삼진 ${l.k}/${check[2]}`);
+  }
 }
 
 /** 문장에서 뽑은 타석을 같은 페이지의 공식 기록표와 대조한다 */
@@ -173,8 +195,10 @@ async function register(changed: string[]) {
       }
     }
   }
+  await batHands(players, changed);
   savePlayers(players);
   await registerPitchers(changed);
+  await splitNames(changed);
   if (added) console.log(`새 선수 ${added}명 등록`);
 }
 
@@ -182,6 +206,7 @@ async function register(changed: string[]) {
 async function registerPitchers(changed: string[]) {
   const need = new Set<string>();
   for (const d of changed) for (const g of Object.values(loadDay(d))) for (const r of g.pa) if (r[3]) need.add(`${r[1] ? g.away : g.home}|${r[3]}`);
+  for (const d of changed) for (const g of Object.values(loadDay(d))) for (const r of g.pit ?? []) need.add(`${r[0] ? g.home : g.away}|${r[1]}`);
   for (const l of Object.values(fixtures)) for (const f of l) { if (f.sp[0]) need.add(`${f.away}|${f.sp[0]}`); if (f.sp[1]) need.add(`${f.home}|${f.sp[1]}`); }
   let added = 0;
   for (const k of need) {
@@ -202,33 +227,126 @@ async function registerPitchers(changed: string[]) {
   if (added) { savePitchers(pitcherList); console.log(`새 투수 ${added}명 등록`); }
 }
 
-const [from, to] = process.argv.slice(2);
-if (from && !(/^\d{4}-\d\d-\d\d$/.test(from) && /^\d{4}-\d\d-\d\d$/.test(to ?? ""))) throw new Error("날짜는 2026-03-28 2026-05-17 형식으로 두 개를 넣어주세요.");
-const days = new Set<string>();
-if (from) for (let d = from; d <= to && d <= today; d = plus(d, 1)) days.add(d);
-else {
-  for (let i = -3; i <= 2; i++) days.add(plus(today, i)); // 이틀 뒤까지는 예고 선발을 본다
-  const have = dates(today.slice(0, 4));
-  // 수집이 며칠 멈췄으면 마지막 날부터 이어 받는다 (최대 30일, 더 길면 기간을 지정해서 실행)
-  if (have.length) for (let d = [have[have.length - 1], plus(today, -30)].sort()[1]; d < today; d = plus(d, 1)) days.add(d);
-  for (const d of have.slice(-14)) if (Object.values(loadDay(d)).some((g) => g.state === "진행")) days.add(d);
+/** 타자의 치는 손. 한 번 확인한 선수는 다시 묻지 않는다 */
+async function batHands(players: ReturnType<typeof loadPlayers>, changed: string[]) {
+  const years = new Set(changed.map((d) => d.slice(0, 4)));
+  let added = 0, failed = 0;
+  for (const [id, p] of Object.entries(players)) {
+    if (p.bat !== undefined || !Object.keys(p.teams).some((s) => years.has(s))) continue;
+    try {
+      const html = await request(`/Record/Player/HitterDetail/Basic.aspx?playerId=${id}`);
+      if (!html.includes(p.name)) throw new Error("선수 화면이 아님");
+      const m = html.match(/(?:포수|내야수|외야수|투수)\([우좌][투언]([우좌양])타\)/);
+      p.bat = m ? ({ 우: "R", 좌: "L", 양: "S" } as Record<string, Bat>)[m[1]] : null;
+      added++;
+      failed = 0;
+    } catch (e) {
+      console.warn(`  치는 손 실패 ${p.name}: ${(e as Error).message}`);
+      if (++failed === 5) break; // 연달아 막히면 다음 실행에서 이어서 받는다
+    }
+  }
+  if (added) console.log(`치는 손 ${added}명 확인`);
 }
-let failed = 0;
-const changed: string[] = [];
-for (const d of [...days].sort()) {
-  try {
-    const r = await collectDay(d);
-    failed += r.failed;
-    if (d > today) continue;
-    if (Object.keys(r.day).length || dates(d.slice(0, 4)).includes(d)) if (saveDay(d, r.day)) changed.push(d);
-  } catch (e) {
-    failed++;
-    console.warn(`  ${d} 일정 실패: ${(e as Error).message}`);
+
+/** 한 팀에 이름이 같은 투수가 둘이면, 각자의 일자별 기록과 비교해 '이승현(좌)'처럼 나눈다 */
+async function splitNames(changed: string[]) {
+  const logs = new Map<string, Promise<{ name: string; rows: string[][] }[]>>();
+  const load = async (key: string, season: string) => {
+    const [team, name] = key.split("|");
+    const hits = (await search(name)).filter((x) => x.active && x.pos === "투수" && x.team === team);
+    const hands: (Hand | null)[] = [];
+    for (const [i, h] of hits.entries()) {
+      const m = (await request(`/Record/Player/PitcherDetail/Basic.aspx?playerId=${h.id}`)).match(/투수\(([우좌])([투언])/);
+      hands[i] = m ? (m[1] === "좌" ? "L" : m[2] === "언" ? "U" : "R") : null;
+    }
+    const sides = hands.map((h) => (h === "L" ? "좌" : "우")), byHand = !hands.includes(null) && new Set(sides).size === hits.length;
+    const out: { name: string; rows: string[][] }[] = [];
+    for (const [i, h] of hits.entries()) {
+      const old = Object.entries(pitcherList).find(([k, p]) => p.id === h.id && k.startsWith(`${team}|`));
+      const label = old ? old[0].split("|")[1] : `${name}(${byHand ? sides[i] : h.no ?? h.id})`;
+      if (!old) { pitcherList[`${team}|${label}`] = { id: h.id, hand: hands[i] }; savePitchers(pitcherList); }
+      const html = await request(`/Record/Player/PitcherDetail/Daily.aspx?playerId=${h.id}`);
+      if (!html.includes(`${season}`)) continue;
+      out.push({ name: label, rows: [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(([, tr]) => [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim())).filter((r) => /^\d\d\.\d\d$/.test(r[0])) });
+    }
+    return out;
+  };
+  for (const date of changed) {
+    const day = loadDay(date), md = `${date.slice(5, 7)}.${date.slice(8)}`;
+    let touched = false;
+    for (const [id, g] of Object.entries(day)) for (const row of g.pit ?? []) {
+      const key = `${row[0] ? g.home : g.away}|${row[1]}`;
+      if (g.state !== "종료" || pitcherList[key]?.id !== "") continue;
+      try {
+        if (!logs.has(key)) logs.set(key, load(key, date.slice(0, 4)));
+        // 날짜, 상대, 구분, 결과, ERA1, TBF, IP, H, HR, BB, HBP, SO, R, ER
+        const same = (r: string[], x: PitRow) => r[0] === md && +r[5] === x[3] && toOuts(r[6]) === x[2] && +r[12] === x[5] && +r[13] === x[6];
+        const found = (await logs.get(key)!).filter((p) => p.rows.some((r) => same(r, row)));
+        if (found.length !== 1) { console.warn(`  ${id} ${row[1]} 동명이인을 나누지 못함`); continue; }
+        row[1] = found[0].name;
+        touched = true;
+      } catch (e) { console.warn(`  ${id} ${row[1]} 동명이인 확인 실패: ${(e as Error).message}`); }
+    }
+    if (!touched) continue;
+    for (const g of Object.values(day)) if (g.pit) assign(g.pa, g.pit);
+    saveDay(date, day);
   }
 }
-for (const d of Object.keys(fixtures)) if (d < today) delete fixtures[d];
-saveFixtures(fixtures);
-// 지난 실행에서 못 찾은 선수도 다시 찾도록 최근 며칠은 늘 확인한다
-await register([...new Set([...changed, ...dates(today.slice(0, 4)).slice(-4)])]);
-console.log(`${days.size}일 조회, ${changed.length}일 갱신, 실패 ${failed}`);
-if (failed && !changed.length) process.exitCode = 1; // 전부 실패하면 실행 기록에 실패로 남긴다
+
+/** 이미 받은 경기에 투수 기록만 덧붙인다. 하루마다 저장하므로 중간에 끊겨도 다시 실행하면 이어진다 */
+async function fillPitchers(from = "", to = "9999") {
+  let filled = 0, failed = 0;
+  const touched: string[] = [];
+  for (const date of dates(today.slice(0, 4)).filter((d) => d >= from && d <= to)) {
+    const day = loadDay(date);
+    for (const [id, g] of Object.entries(day)) {
+      if (g.state !== "종료" || g.pit) continue;
+      try { pitching(id, g, await official(id)); filled++; } catch (e) {
+        console.warn(`  ${id} 투수 기록 실패: ${(e as Error).message}`);
+        if (++failed >= 5 && !filled) throw new Error("KBO 응답이 계속 실패해서 멈춤");
+      }
+    }
+    saveDay(date, day);
+    touched.push(date);
+  }
+  await register(touched);
+  console.log(`투수 기록 ${filled}경기 채움, 실패 ${failed}`);
+  if (failed) process.exitCode = 1;
+}
+
+const args = process.argv.slice(2), only = args[0] === "--pitchers";
+const [from, to] = only ? args.slice(1) : args;
+if (from && !(/^\d{4}-\d\d-\d\d$/.test(from) && /^\d{4}-\d\d-\d\d$/.test(to ?? ""))) throw new Error("날짜는 2026-03-28 2026-05-17 형식으로 두 개를 넣어주세요.");
+if (only) await fillPitchers(from, to);
+else await collectRecent();
+
+async function collectRecent() {
+  const days = new Set<string>();
+  if (from) for (let d = from; d <= to && d <= today; d = plus(d, 1)) days.add(d);
+  else {
+    for (let i = -3; i <= 2; i++) days.add(plus(today, i)); // 이틀 뒤까지는 예고 선발을 본다
+    const have = dates(today.slice(0, 4));
+    // 수집이 며칠 멈췄으면 마지막 날부터 이어 받는다 (최대 30일, 더 길면 기간을 지정해서 실행)
+    if (have.length) for (let d = [have[have.length - 1], plus(today, -30)].sort()[1]; d < today; d = plus(d, 1)) days.add(d);
+    for (const d of have.slice(-14)) if (Object.values(loadDay(d)).some((g) => g.state === "진행")) days.add(d);
+  }
+  let failed = 0;
+  const changed: string[] = [];
+  for (const d of [...days].sort()) {
+    try {
+      const r = await collectDay(d);
+      failed += r.failed;
+      if (d > today) continue;
+      if (Object.keys(r.day).length || dates(d.slice(0, 4)).includes(d)) if (saveDay(d, r.day)) changed.push(d);
+    } catch (e) {
+      failed++;
+      console.warn(`  ${d} 일정 실패: ${(e as Error).message}`);
+    }
+  }
+  for (const d of Object.keys(fixtures)) if (d < today) delete fixtures[d];
+  saveFixtures(fixtures);
+  // 지난 실행에서 못 찾은 선수도 다시 찾도록 최근 며칠은 늘 확인한다
+  await register([...new Set([...changed, ...dates(today.slice(0, 4)).slice(-4)])]);
+  console.log(`${days.size}일 조회, ${changed.length}일 갱신, 실패 ${failed}`);
+  if (failed && !changed.length) process.exitCode = 1; // 전부 실패하면 실행 기록에 실패로 남긴다
+}

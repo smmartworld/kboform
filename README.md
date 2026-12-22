@@ -6,7 +6,7 @@ KBO 타자의 최근 20타석 성적과, 평소 대비 지금 폼을 보는 사�
 
 | 위치 | 내용 |
 |---|---|
-| `data/<시즌>/days/*.json` | 하루 단위 타석 원본. 지우지 않고 계속 쌓습니다 |
+| `data/<시즌>/days/*.json` | 하루 단위 타석과 투수 기록 원본. 지우지 않고 계속 쌓습니다 |
 | `data/2026/official.json` | 2026시즌 공식 누적 성적. 있으면 계산값 대신 씁니다 |
 | `data/players.json` | 선수 ID, 등번호, 포지션, 시즌별 소속팀 |
 | `data/pitchers.json` | 투수별 던지는 손 (L 좌투, R 우투, U 언더) |
@@ -30,6 +30,7 @@ npm run dev        # http://localhost:3000
 npm test
 npm run collect    # 최근 경기 수집
 npm run collect -- 2026-03-28 2026-05-17   # 기간 지정
+npm run collect -- --pitchers   # 지난 경기의 투수 기록과 타자의 치는 손 채우기
 ```
 
 `main`에 push하면 Vercel이 자동 배포합니다. 시즌 중에는 봇이 데이터를 계속 커밋하므로, 고치기 전에 `git pull`부터 하세요.
