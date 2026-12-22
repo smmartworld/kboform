@@ -1,6 +1,6 @@
-# 요즘어때
+# 폼체크
 
-KBO 타자의 최근 20타석 성적과, 평소 대비 지금 폼을 보는 사이트입니다. https://kbobatter20.vercel.app
+KBO 타자의 최근 20타석 성적과, 평소 대비 지금 폼을 보는 사이트입니다. https://kboform.vercel.app
 
 ## 구조
 
