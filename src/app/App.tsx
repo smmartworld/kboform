@@ -106,7 +106,7 @@ export default function App({ index }: { index: Index }) {
 function Row({ p, onOpen }: { p: Summary; onOpen: () => void }) {
   return (
     <li><a className="row" href={`#${p.id}`} onClick={onOpen}>
-      <span className="who"><Logo team={p.team} /><b>{p.name}</b><small>{p.pos}</small></span>
+      <span className="who"><Logo team={p.team} /><b>{p.name}</b><small>{p.no !== null && <span className="no">No.{p.no}</span>}{p.pos}</small></span>
       <Strip kinds={p.strip} />
       <span className="num avg"><small>타율</small>{rate(p.recent.avg)}</span>
       <span className="num ops"><small>OPS</small>{rate(p.recent.ops)}</span>

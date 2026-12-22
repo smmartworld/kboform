@@ -24,7 +24,7 @@ export default function Detail({ p, since }: { p: Summary; since: string }) {
   return (
     <article className="detail">
       <a className="back" href="#"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 3.5 6l4 4" /></svg>목록</a>
-      <div className="title"><Logo team={p.team} /><h1>{p.name}</h1><span>{p.team} {p.pos}{p.no !== null && ` ${p.no}번`}</span></div>
+      <div className="title"><Logo team={p.team} /><h1>{p.name}</h1><span>{p.team} {p.pos}{p.no !== null && ` No.${p.no}`}</span></div>
 
       <section className="now">
         <div className="now-head"><h2>최근 {n}타석</h2><span>{span}</span></div>
