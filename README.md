@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 20타석 분석기
 
-## Getting Started
+KBO 타자의 최근 20타석 성적과, 평소 대비 지금 폼을 보는 사이트입니다. https://kbobatter20.vercel.app
 
-First, run the development server:
+## 구조
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+| 위치 | 내용 |
+|---|---|
+| `data/<시즌>/days/*.json` | 하루 단위 타석 원본. 지우지 않고 계속 쌓습니다 |
+| `data/2026/official.json` | 2026시즌 공식 누적 성적. 있으면 계산값 대신 씁니다 |
+| `data/players.json` | 선수 ID, 등번호, 포지션, 시즌별 소속팀 |
+| `scripts/collect.ts` | KBO 홈페이지에서 경기와 타석 수집 |
+| `scripts/build-data.ts` | 원본으로 화면용 `public/data` 생성 (dev·build 때 자동 실행) |
+| `src/lib/stats.ts` | 결과 분류, 타율·출루율·장타율, 폼 판정 |
+| `src/lib/relay.ts` | 문자중계 해석 |
+| `src/app` | 화면 |
+
+2026년 타석은 5월 18일부터 있습니다. 옛 저장소 기록에서 복원한 데이터입니다.
+
+## 실행
+
+Node.js 22.18 이상이 필요합니다.
+
+```
+npm install
+npm run dev        # http://localhost:3000
+npm test
+npm run collect    # 최근 경기 수집
+npm run collect -- 2026-03-28 2026-05-17   # 기간 지정
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`main`에 push하면 Vercel이 자동 배포합니다. 시즌 중에는 봇이 데이터를 계속 커밋하므로, 고치기 전에 `git pull`부터 하세요.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+이전 버전은 `backup/v1` 브랜치에 있습니다.

@@ -1,0 +1,54 @@
+name: 데이터 갱신
+
+on:
+  schedule:
+    # 시즌 중(3~10월) 한국시간 14:17~23:47에 30분마다, 자정 뒤와 아침에 한 번씩
+    - cron: '17,47 5-14 * 3-10 *'
+    - cron: '17 15,22 * 3-10 *'
+    # 비시즌: 저장소가 60일 조용하면 GitHub가 예약 실행을 꺼버리므로 한 달에 두 번 흔적을 남긴다
+    - cron: '17 3 1,15 1,2,11,12 *'
+  workflow_dispatch:
+    inputs:
+      from:
+        description: 시작일 (예 2026-03-28, 비우면 최근 경기만)
+        required: false
+      to:
+        description: 종료일 (예 2026-05-17)
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 비시즌 흔적
+        if: github.event.schedule == '17 3 1,15 1,2,11,12 *'
+        run: date -u +%F > data/last-check.txt
+      - name: 경기와 타석
+        if: github.event.schedule != '17 3 1,15 1,2,11,12 *'
+        env:
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: node scripts/collect.ts ${FROM:+"$FROM" "$TO"}
+      - name: 저장
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data
+          if ! git diff --staged --quiet; then
+            git commit -qm "데이터 갱신"
+            git pull --rebase -q
+            git push
+          fi

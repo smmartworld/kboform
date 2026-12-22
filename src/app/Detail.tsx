@@ -1,0 +1,111 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { Detail as Data, Line, Pa, Summary } from "@/lib/types";
+import Curve from "./Curve";
+import { day, FormTag, Logo, MARK, pct, rate, Strip } from "./ui";
+
+const bases = (b: number) => (b === 7 ? "만루" : b ? `${[1, 2, 3].filter((x) => b & (1 << (x - 1))).join("·")}루` : "주자 없음");
+const WEEK = "일월화수목금토";
+
+export default function Detail({ p, since }: { p: Summary; since: string }) {
+  const [data, setData] = useState<Data | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch(`/data/players/${p.id}.json`).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => live && setData(d), () => live && setFailed(true));
+    return () => { live = false; };
+  }, [p.id]);
+
+  const f = p.form;
+  const span = p.from === p.last ? day(p.last) : `${day(p.from)}~${day(p.last)}`;
+  const n = p.recent.pa;
+  return (
+    <article className="detail">
+      <a className="back" href="#"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 3.5 6l4 4" /></svg>목록</a>
+      <div className="title"><Logo team={p.team} /><h1>{p.name}</h1><span>{p.team} {p.pos}{p.no !== null && ` ${p.no}번`}</span></div>
+
+      <section className="now">
+        <div className="now-head"><h2>최근 {n}타석</h2><span>{span}</span></div>
+        <Strip kinds={p.strip} big />
+        <dl className="big4">
+          {([["타율", p.recent.avg], ["출루율", p.recent.obp], ["장타율", p.recent.slg], ["OPS", p.recent.ops]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{rate(v)}</dd></div>)}
+        </dl>
+        <p className="counts">{p.recent.ab}타수 {p.recent.h}안타, 홈런 {p.recent.hr}, 볼넷·사구 {p.recent.bb}, 삼진 {p.recent.k}</p>
+      </section>
+
+      <section>
+        <h2 className="form-h">폼 <FormTag form={f} /></h2>
+        {f ? (
+          <>
+            <p className="say">{f.pct >= 50 ? `이 선수의 모든 20타석 구간 중 상위 ${Math.max(1, 100 - f.pct)}%에 드는 성적이에요.` : `이 선수의 모든 20타석 구간 중 하위 ${f.pct}%에 드는 성적이에요.`}</p>
+            {data?.notes.map((x) => <p className="say" key={x}>{x}</p>)}
+            {data && !data.notes.length && <p className="say dim">삼진과 볼넷 비율은 평소와 크게 다르지 않아요.</p>}
+          </>
+        ) : <p className="say dim">{n < 20 ? "20타석을 채우면 폼을 볼 수 있어요." : "기록이 100타석을 넘으면 폼을 판단해요."}</p>}
+        {data && data.curve.length > 9 && <Curve points={data.curve} base={p.season.ops} />}
+      </section>
+
+      {failed && <p className="empty">상세 기록을 불러오지 못했어요. 새로고침해보세요.</p>}
+      {data && (
+        <>
+          <section>
+            <h2>시즌과 비교</h2>
+            <Compare p={p} data={data} since={since} />
+          </section>
+          <section>
+            <h2>타석 기록</h2>
+            <Log pas={all ? data.pas : data.pas.slice(0, 20)} />
+            {!all && data.pas.length > 20 && <button className="btn" onClick={() => setAll(true)}>{data.pas.length}타석까지 보기</button>}
+          </section>
+        </>
+      )}
+    </article>
+  );
+}
+
+function Compare({ p, data, since }: { p: Summary; data: Data; since: string }) {
+  const s = p.season, r = p.recent, l = data.last50, b = data.before;
+  const share = (x: Line, k: "k" | "bb") => pct(x[k], x.pa);
+  const rows: [string, string, string, string][] = [
+    ["OPS", rate(r.ops), rate(l.ops), rate(s.ops)],
+    ["타율", rate(r.avg), rate(l.avg), rate(s.avg)],
+    ["출루율", rate(r.obp), rate(l.obp), rate(s.obp)],
+    ["장타율", rate(r.slg), rate(l.slg), rate(s.slg)],
+    ["삼진 비율", share(r, "k"), share(l, "k"), b.pa ? share(b, "k") : "-"],
+    ["볼넷·사구 비율", share(r, "bb"), share(l, "bb"), b.pa ? share(b, "bb") : "-"],
+  ];
+  return (
+    <>
+      <table className="cmp">
+        <thead><tr><th scope="col"><span className="sr">항목</span></th><th scope="col">최근 {r.pa}타석</th>{l.pa > 20 && <th scope="col">최근 {l.pa}타석</th>}<th scope="col">시즌</th></tr></thead>
+        <tbody>{rows.map(([k, x, y, z]) => <tr key={k}><th scope="row">{k}</th><td className="me">{x}</td>{l.pa > 20 && <td>{y}</td>}<td>{z}</td></tr>)}</tbody>
+      </table>
+      <p className="fine">시즌 기록: {s.h}안타, {s.hr}홈런, {s.rbi}타점. 삼진과 볼넷의 시즌 비율은 {day(since)}부터 쌓인 타석에서 최근 {r.pa}타석을 뺀 값이에요.</p>
+    </>
+  );
+}
+
+function Log({ pas }: { pas: Pa[] }) {
+  const games: Pa[][] = [];
+  for (const x of pas) if (games.at(-1)?.[0].game === x.game) games.at(-1)!.push(x); else games.push([x]);
+  return (
+    <div className="log">
+      {games.map((g) => (
+        <div key={g[0].game}>
+          <h3>{day(g[0].date)} ({WEEK[new Date(g[0].date).getUTCDay()]}) <span>{g[0].home ? "" : "@"}{g[0].opp}</span></h3>
+          <ul>{g.map((x, i) => (
+            <li key={i}>
+              <span className="inn">{x.inn}회</span>
+              <Strip kinds={[x.kind]} />
+              <span className="res"><b>{x.text.replace(/\s*\((?!홈런거리).*?\)/g, "").replace("홈런거리:", "")}</b><small>{x.outs ? `${x.outs}사` : "무사"} {bases(x.bases)}</small></span>
+              <span className="pit"><b>{x.pitcher}</b><small>{x.pitches ? `${x.pitches}구째` : ""}{x.speed && x.type ? `, ${x.type} ${x.speed}km` : ""}</small></span>
+              <span className="sr">{MARK[x.kind][2]}</span>
+            </li>
+          ))}</ul>
+        </div>
+      ))}
+    </div>
+  );
+}

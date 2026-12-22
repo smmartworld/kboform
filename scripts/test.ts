@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { atLeast, classify, form, line, notes, rolling } from "../src/lib/stats.ts";
+import { parsePas, relayLines } from "../src/lib/relay.ts";
+import type { Kind } from "../src/lib/types.ts";
+import { dates, finder, loadDay, loadOfficial, loadPlayers, seasons } from "./store.ts";
+
+test("결과 분류", () => {
+  const cases: [string, Kind][] = [
+    ["좌중간 뒤 홈런 (홈런거리:120M)", "HR"], ["우익수 오른쪽 2루타", "2B"], ["3루수 땅볼 아웃 (3루수->2루수 2루 터치아웃)", "OUT"],
+    ["포수 앞 번트안타", "1B"], ["포수 스트라이크 낫 아웃", "K"], ["스트라이크 낫아웃 폭투", "K"], ["자동 고의4구", "IBB"], ["몸에 맞는 볼", "HBP"],
+    ["1루수 희생번트 실책으로 출루", "SH"], ["좌익수 희생플라이 아웃", "SF"], ["유격수 땅볼 실책으로 출루", "ROE"], ["유격수 병살 실책으로 출루", "OUT"], ["2루수 앞 땅볼로 출루", "OUT"],
+  ];
+  for (const [t, k] of cases) assert.equal(classify(t), k, t);
+});
+
+test("희생번트는 타수와 출루율 분모에서, 희생플라이는 타수에서만 빠진다", () => {
+  const l = line(["1B", "OUT", "BB", "SH", "SF"]);
+  assert.equal(l.ab, 2); assert.equal(l.avg, 0.5); assert.equal(l.obp, 0.5);
+});
+
+test("20타석 폼", () => {
+  const cold = Array<Kind>(100).fill("OUT"), hot = Array<Kind>(20).fill("1B");
+  assert.equal(form([...cold, ...hot])!.tone, 2);
+  assert.equal(form([...hot, ...cold])!.tone, 0); // 대부분의 구간과 같으면 평소 수준
+  assert.equal(form(cold.slice(1)), null);
+  assert.equal(rolling([...cold, ...hot]).at(-1), 2);
+  assert.ok(Math.abs(atLeast(1, 20, 0.05) - 0.6415) < 1e-3);
+  assert.equal(notes(line(Array.from({ length: 200 }, (_, i) => (i % 5 ? "OUT" : "K"))), line([...Array<Kind>(9).fill("K"), ...Array<Kind>(11).fill("OUT")])).length, 1);
+});
+
+test("문자중계: 투수 교체, 도루, 진루, 희생플라이, 만루 처리", () => {
+  const lines = [
+    "1회초 KT 공격 ---", "1번타자 최원준", "- 1구 볼", "- 2구 볼", "최원준 : 볼넷", "2번타자 김민혁", "1루주자 최원준 : 도루로 2루까지 진루",
+    "투수 후라도 : 투수 백정현 (으)로 교체", "- 1구 타격", "김민혁 : 중견수 앞 1루타", "2루주자 최원준 : 3루까지 진루",
+    "3번타자 안현민", "- 1구 타격", "안현민 : 좌익수 희생플라이 아웃", "3루주자 최원준 : 홈인",
+    "4번타자 힐리어드", "- 1구 타격", "힐리어드 : 2루수 앞 땅볼로 출루", "1루주자 김민혁 : 포스아웃 (2루수->유격수 2루 터치아웃)", "5번타자 김현수", "- 1구 타격", "김현수 : 1루수 플라이 아웃",
+    "1회말 삼성 공격 ---", "1번타자 김지찬", "- 1구 타격", "김지찬 : 우익수 뒤 홈런 (홈런거리:110M)",
+  ];
+  assert.deepEqual(parsePas(lines, ["고영표", "후라도"]).map((r) => [r[1], r[2], r[3], r[5], r[6], r[7]]), [
+    [0, "최원준", "후라도", 0, 0, 2], [0, "김민혁", "백정현", 1, 0, 1], [0, "안현민", "백정현", 5, 0, 1],
+    [0, "힐리어드", "백정현", 1, 1, 1], [0, "김현수", "백정현", 1, 2, 1], [1, "김지찬", "고영표", 0, 0, 1],
+  ]);
+  assert.deepEqual(relayLines('<span id="rptLiveText2_a_0" class="x">나</span><span id="rptLiveText1_a_1">다<br /></span><span id="rptLiveText1_a_0">가</span>'), ["가", "다", "나"]);
+});
+
+test("쌓인 데이터: 모든 타자의 ID를 찾고, 홈런 합이 공식 기록을 넘지 않는다", () => {
+  const find = finder(loadPlayers());
+  for (const s of seasons()) {
+    const hr = new Map<string, number>(), unknown = new Set<string>();
+    for (const d of dates(s)) for (const g of Object.values(loadDay(d))) for (const r of g.pa) {
+      const id = find(s, r[1] ? g.home : g.away, r[2]);
+      if (!id) unknown.add(r[2]); else if (classify(r[4]) === "HR") hr.set(id, (hr.get(id) ?? 0) + 1);
+    }
+    assert.ok(unknown.size <= 3, `ID 없음: ${[...unknown]}`);
+    for (const [id, o] of Object.entries(loadOfficial(s))) assert.ok((hr.get(id) ?? 0) <= o.hr, id);
+  }
+});
