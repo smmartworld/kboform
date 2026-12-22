@@ -1,4 +1,4 @@
-import type { Form, Kind, Line } from "./types.ts";
+import type { Cell, Form, Kind, Line, Streak } from "./types.ts";
 
 export const WINDOW = 20;
 
@@ -77,4 +77,42 @@ export function notes(before: Line, now: Line): string[] {
     else if (1 - atLeast(x + 1, now.pa, p) <= 0.05) out.push(`${name}이 평소보다 뚜렷하게 ${less}. 20타석에 ${usual}개꼴이었는데 최근엔 ${x}개예요.`);
   }
   return out.map((s) => s.replace("볼넷·사구이", "볼넷·사구가"));
+}
+
+/** 띠 한 칸에 보여줄 결과. 범타는 어떤 아웃인지까지 나눈다 */
+export function cellOf(text: string): Cell {
+  const kind = classify(text), t = text.replace(/\(.*?\)/g, "");
+  if (kind !== "OUT") return kind;
+  return /병살|삼중살/.test(t) ? "DP" : /플라이/.test(t) ? "FB" : /라인드라이브/.test(t) ? "LD" : /땅볼|번트/.test(t) ? "GB" : "OUT";
+}
+
+const SPOT: [RegExp, string][] = [[/좌중간/, "좌중"], [/우중간/, "우중"], [/투수/, "투"], [/포수/, "포"], [/1루수/, "1"], [/2루수/, "2"], [/3루수/, "3"], [/유격수/, "유"], [/좌익수/, "좌"], [/중견수/, "중"], [/우익수/, "우"]];
+const SHORT: Partial<Record<Cell, string>> = { DP: "병살", FB: "뜬", LD: "직", GB: "땅", HR: "홈", "3B": "3", "2B": "2", "1B": "안", BB: "볼넷", IBB: "고의4구", HBP: "사구", K: "삼진", SF: "희플", SH: "희번", ROE: "실책", INT: "방해", OUT: "아웃" };
+/** 중계 문장을 '유땅', '좌안', '병살'처럼 줄인다 */
+export function short(text: string): string {
+  const c = cellOf(text);
+  const spot = ["FB", "LD", "GB", "HR", "3B", "2B", "1B"].includes(c) ? SPOT.find(([re]) => re.test(text.replace(/\(.*?\)/g, "")))?.[1] ?? "" : "";
+  return spot + SHORT[c];
+}
+
+const HIT = ["1B", "2B", "3B", "HR"], WALK = ["BB", "IBB", "HBP"], NOT_AB = [...WALK, "SF", "SH", "INT"];
+/** 지금 이어지고 있는 흐름. 오래된 순 타석을 받아 눈에 띄는 것만 최대 두 개 */
+export function streaks(pas: { game: string; text: string; kind: Kind }[]): Streak[] {
+  const out: Streak[] = [], last = [...pas].reverse(), ten = last.slice(0, 10);
+  const cold = last.findIndex((x) => HIT.includes(x.kind));
+  const ab = last.slice(0, cold < 0 ? last.length : cold).filter((x) => !NOT_AB.includes(x.kind)).length;
+  if (ab >= 8) out.push({ text: `${ab}타수 연속 무안타`, good: false });
+  const on = last.findIndex((x) => !HIT.includes(x.kind) && !WALK.includes(x.kind));
+  if (on >= 3) out.push({ text: `${on}타석 연속 출루`, good: true });
+  const games = [...new Set(last.map((x) => x.game))].map((g) => last.filter((x) => x.game === g)).filter((l) => l.some((x) => !NOT_AB.includes(x.kind)));
+  const run = games.findIndex((l) => !l.some((x) => HIT.includes(x.kind))), hot = run < 0 ? games.length : run;
+  if (hot >= 4) out.push({ text: `${hot}경기 연속 안타`, good: true });
+  const hr = games.slice(0, 5).flat().filter((x) => x.kind === "HR").length;
+  if (hr >= 2) out.push({ text: `최근 5경기 ${hr}홈런`, good: true });
+  if (ten.length === 10) {
+    const k = ten.filter((x) => x.kind === "K").length, dp = ten.filter((x) => cellOf(x.text) === "DP").length;
+    if (k >= 5) out.push({ text: `최근 10타석 ${k}삼진`, good: false });
+    if (dp >= 2) out.push({ text: `최근 10타석 ${dp}병살`, good: false });
+  }
+  return out.slice(0, 2);
 }

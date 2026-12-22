@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Detail as Data, Line, Pa, Summary } from "@/lib/types";
+import type { Detail as Data, Index, Line, Pa, Summary } from "@/lib/types";
 import Curve from "./Curve";
-import { day, FormTag, Logo, MARK, pct, rate, Strip } from "./ui";
+import { cellOf } from "@/lib/stats";
+import { day, Flow, FormTag, Logo, MARK, pct, rate, Strip } from "./ui";
 
 const bases = (b: number) => (b === 7 ? "만루" : b ? `${[1, 2, 3].filter((x) => b & (1 << (x - 1))).join("·")}루` : "주자 없음");
 const WEEK = "일월화수목금토";
 
-export default function Detail({ p, since, back }: { p: Summary; since: string; back: string }) {
+export default function Detail({ p, index, back }: { p: Summary; index: Index; back: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
   const [all, setAll] = useState(false);
@@ -18,7 +19,7 @@ export default function Detail({ p, since, back }: { p: Summary; since: string; 
     return () => { live = false; };
   }, [p.id]);
 
-  const f = p.form;
+  const f = p.form, since = index.since;
   const span = p.from === p.last ? day(p.last) : `${day(p.from)}~${day(p.last)}`;
   const n = p.recent.pa;
   return (
@@ -29,6 +30,7 @@ export default function Detail({ p, since, back }: { p: Summary; since: string; 
       <section className="now">
         <div className="now-head"><h2>최근 {n}타석</h2><span>{span}</span></div>
         <Strip kinds={p.strip} big />
+        <Flow streaks={p.streaks} lately={p.lately} />
         <dl className="big4">
           {([["타율", p.recent.avg], ["출루율", p.recent.obp], ["장타율", p.recent.slg], ["OPS", p.recent.ops]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{rate(v)}</dd></div>)}
         </dl>
@@ -51,8 +53,8 @@ export default function Detail({ p, since, back }: { p: Summary; since: string; 
       {data && (
         <>
           <section>
-            <h2>시즌과 비교</h2>
-            <Compare p={p} data={data} since={since} />
+            <h2>기간별 비교</h2>
+            <Compare p={p} data={data} index={index} />
           </section>
           <section>
             <h2>좌투·우투 상대</h2>
@@ -69,24 +71,26 @@ export default function Detail({ p, since, back }: { p: Summary; since: string; 
   );
 }
 
-function Compare({ p, data, since }: { p: Summary; data: Data; since: string }) {
-  const s = p.season, r = p.recent, l = data.last50, b = data.before;
-  const share = (x: Line, k: "k" | "bb") => pct(x[k], x.pa);
-  const rows: [string, string, string, string][] = [
-    ["OPS", rate(r.ops), rate(l.ops), rate(s.ops)],
-    ["타율", rate(r.avg), rate(l.avg), rate(s.avg)],
-    ["출루율", rate(r.obp), rate(l.obp), rate(s.obp)],
-    ["장타율", rate(r.slg), rate(l.slg), rate(s.slg)],
-    ["삼진 비율", share(r, "k"), share(l, "k"), b.pa ? share(b, "k") : "-"],
-    ["볼넷·사구 비율", share(r, "bb"), share(l, "bb"), b.pa ? share(b, "bb") : "-"],
+function Compare({ p, data, index }: { p: Summary; data: Data; index: Index }) {
+  const s = p.season, b = data.before, sr = index.series[p.team];
+  const cols: [string, Line][] = [["이번 시리즈", p.series], ["최근 7일", p.week], [`${p.recent.pa}타석`, p.recent]];
+  const rows: [string, (l: Line) => string, string][] = [
+    ["OPS", (l) => rate(l.ops), rate(s.ops)],
+    ["타율", (l) => rate(l.avg), rate(s.avg)],
+    ["출루율", (l) => rate(l.obp), rate(s.obp)],
+    ["장타율", (l) => rate(l.slg), rate(s.slg)],
+    ["안타/타수", (l) => (l.pa ? `${l.h}/${l.ab}` : "-"), `${s.h}안타`],
+    ["홈런", (l) => (l.pa ? `${l.hr}` : "-"), `${s.hr}`],
+    ["삼진 비율", (l) => pct(l.k, l.pa), pct(b.k, b.pa)],
+    ["볼넷·사구", (l) => pct(l.bb, l.pa), pct(b.bb, b.pa)],
   ];
   return (
     <>
       <table className="cmp">
-        <thead><tr><th scope="col"><span className="sr">항목</span></th><th scope="col">최근 {r.pa}타석</th>{l.pa > 20 && <th scope="col">최근 {l.pa}타석</th>}<th scope="col">시즌</th></tr></thead>
-        <tbody>{rows.map(([k, x, y, z]) => <tr key={k}><th scope="row">{k}</th><td className="me">{x}</td>{l.pa > 20 && <td>{y}</td>}<td>{z}</td></tr>)}</tbody>
+        <thead><tr><th scope="col"><span className="sr">항목</span></th>{cols.map(([k]) => <th key={k} scope="col">{k}</th>)}<th scope="col">시즌</th></tr></thead>
+        <tbody>{rows.map(([k, f, z]) => <tr key={k}><th scope="row">{k}</th>{cols.map(([c, l]) => <td key={c} className="me">{f(l)}</td>)}<td>{z}</td></tr>)}</tbody>
       </table>
-      <p className="fine">시즌 기록: {s.h}안타, {s.hr}홈런, {s.rbi}타점. 삼진과 볼넷의 시즌 비율은 {day(since)}부터 쌓인 타석에서 최근 {r.pa}타석을 뺀 값이에요.</p>
+      <p className="fine">이번 시리즈는 {p.team}의 {sr.from === sr.to ? day(sr.from) : `${day(sr.from)}~${day(sr.to)}`} {sr.opp}전, 최근 7일은 {day(index.weekFrom)}~{day(index.through)}이에요. 삼진과 볼넷의 시즌 비율은 최근 {p.recent.pa}타석을 뺀 값이에요.</p>
     </>
   );
 }
@@ -116,7 +120,7 @@ function Log({ pas }: { pas: Pa[] }) {
           <ul>{g.map((x, i) => (
             <li key={i}>
               <span className="inn">{x.inn}회</span>
-              <Strip kinds={[x.kind]} />
+              <Strip kinds={[cellOf(x.text)]} />
               <span className="res"><b>{x.text.replace(/\s*\((?!홈런거리).*?\)/g, "").replace("홈런거리:", "")}</b><small>{x.outs ? `${x.outs}사` : "무사"} {bases(x.bases)}</small></span>
               <span className="pit"><b>{x.pitcher}</b><small>{x.pitches ? `${x.pitches}구째` : ""}{x.speed && x.type ? `, ${x.type} ${x.speed}km` : ""}</small></span>
               <span className="sr">{MARK[x.kind][2]}</span>

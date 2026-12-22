@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Hand, Line, Match, Schedule, Side } from "@/lib/types";
-import { day, FormTag, Logo, rate, Strip } from "./ui";
+import { day, Flow, FormTag, Logo, rate, Strip } from "./ui";
 
 const WEEK = "일월화수목금토";
 export const HAND: Record<Hand, string> = { L: "좌투", R: "우투", U: "언더" };
@@ -64,6 +64,7 @@ function Game({ g, date, team, since, pick }: { g: Match; date: string; team: st
       <p className="fine">
         {s.confirmed ? "선발 라인업이에요." : "라인업 발표 전이라 직전 경기 라인업으로 보여줘요."} 모든 값은 {day(date)} 경기 전까지의 기록이고, 좌우 성적과 맞대결은 {since.slice(0, 4)}년 {day(since)}부터 쌓인 타석이에요. 맞대결은 대부분 몇 타석뿐이라 참고만 하세요.
       </p>
+      <p className="fine"><b>안타 확률</b>은 상대 선발과의 한 타석에서 안타를 칠 확률, 그 옆은 이 경기에서 안타를 하나라도 칠 확률이에요. 시즌 안타 비율과 상대 선발의 피안타 비율로 계산해요. 최근 흐름은 넣어도 더 맞지 않아서 뺐어요.</p>
       {p && <a className="link" href={`https://smmartworld.github.io/kbostarter/#game/${date}`}>선발누구에서 {day(date)} 선발 보기</a>}
     </section>
   );
@@ -75,14 +76,15 @@ function Lineup({ s }: { s: Side }) {
   const p = s.against, hand = p?.hand ? (p.hand === "L" ? "좌투" : "우투") : null;
   return (
     <>
-      <div className="head game" aria-hidden="true"><span>타순</span><span>최근 20타석 (오른쪽이 최신)</span><span>OPS</span><span>{hand ? `${hand} 상대` : ""}</span><span>{p ? `${p.name} 상대` : ""}</span></div>
+      <div className="head game" aria-hidden="true"><span>타순</span><span>최근 20타석 (오른쪽이 최신)</span><span>안타 확률</span><span>{hand ? `${hand} 상대 OPS` : ""}</span><span>{p ? `${p.name} 상대` : ""}</span></div>
       <ol className="list">
         {s.batters.map((b, i) => {
           const body = (
             <>
               <span className="who"><i className="ord">{i + 1}</i><b>{b.name}</b><FormTag form={b.form} /></span>
               <Strip kinds={b.strip} />
-              <span className="num ops"><small>OPS</small>{rate(b.ops)}</span>
+              <Flow streaks={b.streaks} lately={b.lately} lead={`최근 OPS ${rate(b.ops)}`} />
+              <span className="num ops">{b.hit ? <><small>안타 확률</small>{Math.round(b.hit.pa * 100)}%<em>경기 {Math.round(b.hit.game * 100)}%</em></> : "-"}</span>
               <span className="num hand">{hand && b.hand && <><small>{hand}</small>{rate(b.hand.ops)}<em>{b.hand.pa}타석</em></>}</span>
               <span className="num meet">{b.sp && <><small>{p!.name} 상대 </small>{meet(b.sp)}</>}</span>
             </>
