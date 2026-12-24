@@ -33,15 +33,28 @@ export function Candidates({ g, a, h, book }: { g: SGame; a: Starter; h: Starter
   );
 }
 
-/** 접어 둔 기록: 시즌 성적 비교와 최근 선발 등판 */
-export function More({ g, a, h, book }: { g: SGame; a: Starter; h: Starter; book: Book }) {
+/** 두 선발의 시즌 기록을 맞대어 본다. 나은 쪽을 진하게 칠한다 */
+export function Versus({ g, a, h, book }: { g: SGame; a: Starter; h: Starter; book: Book }) {
   if (!a.name && !h.name) return null;
   const x = a.name ? book.stats(a.team, a.name, g.date) : null, y = h.name ? book.stats(h.team, h.name, g.date) : null;
+  if (!x?.n && !y?.n) return <p className="note">두 선발 모두 이번 시즌 선발 기록이 없어요.</p>;
   const rows: [string, (s: NonNullable<typeof x>) => number | null, number, (v: number | null) => string][] = [
-    ["선발 등판", (s) => s.n, 0, (v) => `${v}`], ["이닝", (s) => s.outs, 0, (v) => innings(v ?? 0)], ["WAR (추정)", (s) => s.war, 1, (v) => num(v, 1)],
-    ["평균자책점", (s) => s.era, -1, (v) => num(v, 2)], ["FIP", (s) => s.fip, -1, (v) => num(v, 2)], ["WHIP", (s) => s.whip, -1, (v) => num(v, 2)],
+    ["평균자책점", (s) => s.era, -1, (v) => num(v, 2)], ["FIP", (s) => s.fip, -1, (v) => num(v, 2)], ["WHIP", (s) => s.whip, -1, (v) => num(v, 2)], ["WAR 추정", (s) => s.war, 1, (v) => num(v, 1)],
     ["삼진율", (s) => s.k, 1, (v) => (v === null ? "-" : `${num(v, 1)}%`)], ["사사구율", (s) => s.bb, -1, (v) => (v === null ? "-" : `${num(v, 1)}%`)],
   ];
+  return (
+    <table className="versus-table"><thead className="sr"><tr><th>{a.name ?? "미정"}</th><th>시즌 기록</th><th>{h.name ?? "미정"}</th></tr></thead><tbody>
+      {rows.map(([t, f, good, show]) => {
+        const v = x?.n ? f(x) : null, w = y?.n ? f(y) : null, best = (p: number | null, q: number | null) => (good && p !== null && q !== null && show(p) !== show(q) && (good > 0 ? p > q : p < q) ? "best" : undefined);
+        return <tr key={t}><td className={best(v, w)}><span>{v === null ? "-" : show(v)}</span></td><th scope="row">{t}</th><td className={best(w, v)}><span>{w === null ? "-" : show(w)}</span></td></tr>;
+      })}
+    </tbody></table>
+  );
+}
+
+/** 접어 둔 기록: 최근 선발 등판 표와 계산 방법 */
+export function More({ g, a, h, book }: { g: SGame; a: Starter; h: Starter; book: Book }) {
+  if (!a.name && !h.name) return null;
   const recent = (s: Starter) => {
     if (!s.name) return null;
     const list = book.starts(s.team, s.name, g.date).slice(-5).reverse();
@@ -54,14 +67,8 @@ export function More({ g, a, h, book }: { g: SGame; a: Starter; h: Starter; book
     );
   };
   return (
-    <details className="more"><summary>기록 더 보기</summary>
-      <table className="versus-table"><thead><tr><th>{a.name ?? "미정"}</th><th>시즌 기록</th><th>{h.name ?? "미정"}</th></tr></thead><tbody>
-        {rows.map(([t, f, good, show]) => {
-          const v = x && f(x), w = y && f(y), best = (p: number | null, q: number | null) => (good && p !== null && q !== null && (good > 0 ? p > q : p < q) ? "best" : undefined);
-          return <tr key={t}><td className={best(v, w)}>{x && x.n ? show(v) : "-"}</td><th scope="row">{t}</th><td className={best(w, v)}>{y && y.n ? show(w) : "-"}</td></tr>;
-        })}
-      </tbody></table>
-      <h2>최근 선발 등판</h2><div className="recent">{recent(a)}{recent(h)}</div>
+    <details className="more"><summary>선발 등판 표와 기록 설명</summary>
+      <div className="recent">{recent(a)}{recent(h)}</div>
       <p className="fine">이 경기 전까지의 선발 등판만 계산했어요. WAR은 KBO 기록으로 추정한 값이고 네이버 WAR과 평균 0.2 정도 차이 나요. 전력 순위는 3경기 이상 던진 선발을 9이닝당 WAR로 줄 세운 거예요. WHIP에는 몸에 맞는 공이 포함돼 공식 기록보다 조금 높아요.</p>
     </details>
   );

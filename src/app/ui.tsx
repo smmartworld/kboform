@@ -19,10 +19,10 @@ export const MARK: Record<Cell, [string, string, string]> = {
   K: ["삼", "k", "삼진"], OUT: ["아", "out", "아웃"], GB: ["땅", "out", "땅볼 아웃"], FB: ["뜬", "out", "뜬공 아웃"], LD: ["직", "out", "직선타 아웃"], DP: ["병", "dp", "병살"], SF: ["희", "out", "희생플라이"], SH: ["희", "out", "희생번트"], ROE: ["실", "out", "실책 출루"], INT: ["방", "out", "방해 출루"],
 };
 
-export function Strip({ kinds, big, on }: { kinds: Cell[]; big?: boolean; on?: number }) {
+export function Strip({ kinds, big, mini, on }: { kinds: Cell[]; big?: boolean; /** 글자 없이 색만 */ mini?: boolean; on?: number }) {
   return (
-    <span className={big ? "strip big" : "strip"} role="img" aria-label={`오래된 순서로 ${kinds.map((k) => MARK[k][2]).join(", ")}`}>
-      {kinds.map((k, i) => <i key={i} className={on !== undefined && i < kinds.length - on ? `${MARK[k][1]} past` : MARK[k][1]}>{MARK[k][0]}</i>)}
+    <span className={big ? "strip big" : mini ? "strip mini" : "strip"} role="img" aria-label={`오래된 순서로 ${kinds.map((k) => MARK[k][2]).join(", ")}`}>
+      {kinds.map((k, i) => <i key={i} className={on !== undefined && i < kinds.length - on ? `${MARK[k][1]} past` : MARK[k][1]}>{!mini && MARK[k][0]}</i>)}
     </span>
   );
 }
