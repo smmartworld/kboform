@@ -4,9 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Index, Line, Summary } from "@/lib/types";
 import { TEAMS } from "@/lib/types";
 import Detail from "./Detail";
+import { AssumeBar } from "./Assume";
 import Games from "./Games";
 import Pitchers from "./Pitchers";
-import { day, Flow, FormTag, Logo, rate, Strip } from "./ui";
+import Rotation from "./Rotation";
+import { day, Flow, FormTag, Logo, rate, store, Strip } from "./ui";
+import { useStarter } from "./useStarter";
 
 type Sort = "recent" | "form" | "season" | "order" | "name";
 const SORTS: [Sort, string][] = [["season", "시즌 OPS"], ["recent", "최근 OPS"], ["form", "폼"], ["order", "타순"], ["name", "이름"]];
@@ -15,10 +18,6 @@ const RANGES: [Range, string][] = [["series", "이번 시리즈"], ["week", "최
 const POS = ["전체", "포수", "내야수", "외야수"];
 const IDLE_DAYS = 14;
 
-const store = {
-  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 저장이 막힌 브라우저 */ } },
-};
 const key: Record<Exclude<Sort, "name" | "order">, (p: Summary, r: Range) => number> = {
   recent: (p, r) => p[r].ops ?? -1, form: (p) => p.form?.pct ?? -1, season: (p) => p.season.ops ?? -1,
 };
@@ -36,23 +35,32 @@ export default function App({ index }: { index: Index }) {
   const [range, setRange] = useState<Range>("recent");
   const [pos, setPos] = useState("전체");
   const [query, setQuery] = useState("");
+  const [trial, setTrial] = useState(false);
   const [hash, setHash] = useState<string | null>(null); // 주소를 읽기 전에는 null
   // 화면별 스크롤 위치. 선수 화면에서 돌아오면 보던 자리로 간다
   const scroll = useRef<Record<string, number>>({});
 
   useEffect(() => {
-    const read = () => setHash(location.hash.slice(1));
+    const read = () => {
+      const h = decodeURIComponent(location.hash.slice(1));
+      if (h === "trial") { setTrial(true); location.replace("#games/2026-08-19"); return; } // 체험 화면으로 바로 가는 주소
+      setHash(h.replace(/^game(?=\/|$)/, "games").replace(/^accuracy$/, "rotation/accuracy")); // 선발누구의 옛 주소도 받는다
+    };
     const saved = store.get("team");
     if (saved && (saved === "전체" || TEAMS.includes(saved as never))) setTeam(saved); // eslint-disable-line react-hooks/set-state-in-effect
     read();
     addEventListener("hashchange", read);
     return () => removeEventListener("hashchange", read);
   }, []);
-  const [page, date, game, bat] = (hash ?? "").split("/");
+  const [page, date, game, tab, bat] = (hash ?? "").split("/");
   const player = index.players.find((p) => p.id === page) ?? null;
   const pitcher = /^p\d+$/.test(page) ? page.slice(1) : "";
-  const view = player ? player.id : pitcher ? page : page === "batters" || page === "pitchers" ? page : "games"; // 첫 화면은 경기
+  const view = player ? player.id : pitcher ? page : page === "batters" || page === "pitchers" || page === "rotation" ? page : "games"; // 첫 화면은 경기
   useEffect(() => { scrollTo(0, scroll.current[view] ?? 0); }, [view]);
+
+  const starter = useStarter(index, view === "games" ? date : undefined, trial);
+  const [fan, setFan] = useState("삼성"); // 팀 목록에서 '전체'를 골라도 응원팀은 남는다
+  if (team !== "전체" && fan !== team) setFan(team);
 
   const [from, setFrom] = useState("batters"); // 선수 링크로 바로 들어오면 타자 목록으로 돌아간다
   if (hash !== null && !player && !pitcher && from !== hash) setFrom(hash); // 선수 화면의 '뒤로'가 갈 곳
@@ -83,11 +91,13 @@ export default function App({ index }: { index: Index }) {
     <>
       <header className="top"><div className="wrap">
         <a className="brand" href="#">크보폼체크</a>
-        <nav aria-label="화면"><a href="#games" aria-current={view === "games" ? "page" : undefined}>경기</a><a href="#batters" aria-current={player || view === "batters" ? "page" : undefined}>타자</a><a href="#pitchers" aria-current={pitcher || view === "pitchers" ? "page" : undefined}>투수</a></nav>
+        <nav aria-label="화면"><a href="#games" aria-current={view === "games" ? "page" : undefined}>경기</a><a href="#batters" aria-current={player || view === "batters" ? "page" : undefined}>타자</a><a href="#pitchers" aria-current={pitcher || view === "pitchers" ? "page" : undefined}>투수</a><a href="#rotation" aria-current={view === "rotation" ? "page" : undefined}>로테이션</a></nav>
         <span className="asof">{index.season} 정규시즌, {day(index.through)} 경기까지</span>
       </div></header>
-      <main className="wrap" onClickCapture={(e) => { if ((e.target as Element).closest("a.row, .vs a")) scroll.current[view] = scrollY; }}>
-        {player ? <Detail key={player.id} p={player} index={index} back={from} /> : view === "games" ? <Games team={team} date={date} id={game} pick={bat} />
+      <AssumeBar state={starter} />
+      <main className="wrap" onClickCapture={(e) => { if ((e.target as Element).closest("a.row, a.name, a.turn, .cand a")) scroll.current[view] = scrollY; }}>
+        {player ? <Detail key={player.id} p={player} index={index} back={from} /> : view === "games" ? <Games index={index} state={starter} team={fan} pickTeam={pick} date={date} id={game} tab={tab} pick={bat} startTrial={() => { setTrial(true); location.hash = "games/2026-08-19"; }} endTrial={() => { setTrial(false); location.hash = "games"; }} />
+          : view === "rotation" ? <Rotation state={starter} team={fan} sub={date} />
           : view === "pitchers" || pitcher ? <Pitchers index={index} team={team} teams={teams} query={query} search={setQuery} id={pitcher} back={from} /> : (
           <>
             {teams}
@@ -126,7 +136,7 @@ export default function App({ index }: { index: Index }) {
           </>
         )}
       </main>
-      <footer className="wrap foot"><span>데이터: KBO, {day(index.through)} 경기까지</span><a href="https://smmartworld.github.io/kbostarter/">선발투수 예측은 선발누구에서</a></footer>
+      <footer className="wrap foot"><span>데이터: KBO, {day(index.through)} 경기까지</span>{starter.info && <span>{new Date(starter.info.updatedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} 갱신</span>}<a href="https://github.com/smmartworld/kboform/actions/workflows/change.yml">선발 변동 등록</a></footer>
     </>
   );
 }

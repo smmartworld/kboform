@@ -49,7 +49,7 @@ export interface Match { id: string; time: string; state: Fixture["state"]; pre?
 /** lineups/<날짜>.json. 하루치 경기의 양 팀 타선과 상대 선발 */
 export type DayLineups = Match[];
 /** now.json. 라인업과 선발이 아직 없는 먼 경기에 쓰는, 기준일 현재의 팀별 직전 타선과 투수 폼 */
-export interface Now { date: string; teams: Record<string, Batter[]>; arms: Record<string, ArmForm & { hand: Hand | null }> }
+export interface Now { date: string; teams: Record<string, { batters: Batter[]; recent: Line }>; arms: Record<string, ArmForm & { hand: Hand | null }> }
 
 /** 투수 화면 */
 export type Role = "선발" | "불펜";

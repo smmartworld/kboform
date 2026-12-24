@@ -194,7 +194,7 @@ for (const date of [...new Set([...dates(season), ...Object.keys(fixtures), ...s
 }
 /** 라인업이 없는 먼 경기에 쓸, date 경기 전 현재의 팀별 타선과 투수 폼 */
 const nowAt = (date: string): Now => ({
-  date, teams: Object.fromEntries([...lastLineup.keys()].map((t) => [t, side(date, t, "", "", before(t, date), false).batters])),
+  date, teams: Object.fromEntries([...lastLineup.keys()].map((t) => { const s = side(date, t, "", "", before(t, date), false); return [t, { batters: s.batters, recent: s.recent }]; })),
   arms: Object.fromEntries(arms.starters(date).map((p) => [p.id, { hand: p.hand, ...arms.at(p.id, date) }])),
 });
 writeFileSync(join(OUT, "now.json"), JSON.stringify(nowAt(new Date(Date.parse(through) + 864e5).toISOString().slice(0, 10))));

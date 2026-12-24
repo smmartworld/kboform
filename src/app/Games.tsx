@@ -1,98 +1,190 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Hand, Line, Match, Schedule, Side } from "@/lib/types";
-import { day, Flow, FormTag, Logo, rate, Strip } from "./ui";
+import type { ArmForm, DayLineups, Hand, Index, Line, Match, Now, Side } from "@/lib/types";
+import type { Book, Starter } from "@/lib/book";
+import { slash } from "@/lib/book";
+import type { SGame } from "@/lib/starter-types";
+import Assume from "./Assume";
+import Month from "./Month";
+import { Key, RotationGrid } from "./RotationGrid";
+import { Candidates, More, num } from "./Starters";
+import { load, type StarterState } from "./useStarter";
+import { day, Flow, FormTag, Logo, rate, Starts, Strip } from "./ui";
 
 const WEEK = "일월화수목금토";
 export const HAND: Record<Hand, string> = { L: "좌투", R: "우투", U: "언더" };
-const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 
-let cache: Schedule | null = null; // 선수 화면에서 돌아올 때 바로 그려서 보던 자리를 지킨다
+interface Props { index: Index; state: StarterState; team: string; pickTeam: (t: string) => void; date?: string; id?: string; tab?: string; pick?: string; startTrial: () => void; endTrial: () => void }
 
-export default function Games({ team, date, id, pick }: { team: string; date?: string; id?: string; pick?: string }) {
-  const [data, setData] = useState(cache);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (cache) return;
-    let live = true;
-    fetch("/data/games.json").then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => { cache = d; if (live) setData(d); }, () => live && setFailed(true));
-    return () => { live = false; };
-  }, []);
-  if (failed) return <p className="empty">경기를 불러오지 못했어요. 새로고침해보세요.</p>;
-  if (!data) return <p className="empty">불러오는 중</p>;
-  const now = today(), days = data.days;
-  if (!days.length) return <p className="empty">아직 경기 기록이 없어요.</p>;
-  // 오늘이나 다가오는 경기가 있으면 그날, 없으면 마지막 경기일
-  const d = days.find((x) => x.date === date) ?? days.find((x) => x.date >= now) ?? days[days.length - 1];
-  const g = d.games.find((x) => x.id === id) ?? d.games.find((x) => x.sides.some((s) => s.team === team)) ?? d.games[0];
-  const label = (x: string) => (x === now ? "오늘" : `${day(x)} (${WEEK[new Date(x).getUTCDay()]})`);
+/** 날짜를 고르지 않았을 때 보여줄 날. 시즌 중이면 오늘, 아니면 가장 가까운 개막일이나 마지막 날 */
+function defaultDate(book: Book) {
+  const all = [...book.file.pre, ...book.games].map((g) => g.date).sort(), t = book.today;
+  return !all.length || (t >= all[0] && t <= all[all.length - 1]) ? t : t < all[0] ? all[0] : all[all.length - 1];
+}
+
+export default function Games({ index, state, team, pickTeam, date: asked, id, tab, pick, startTrial, endTrial }: Props) {
+  const { book, info, trial } = state;
+  if (!book) return <p className="empty">{state.failed ? "경기를 불러오지 못했어요. 새로고침해보세요." : "불러오는 중"}</p>;
+  const date = asked && /^\d{4}-\d\d-\d\d$/.test(asked) ? asked : defaultDate(book);
+  const bats = tab === "bats" || tab === "home" || tab === "away"; // 예전 주소의 home·away도 타선으로 연다
+  const side = tab === "home" || tab === "away" ? tab : pick;
+  const to = (d: string, g?: string) => { location.hash = `games/${d}${g ? `/${g}` : ""}${g && bats ? "/bats" : ""}`; };
+  const mine = (g: SGame) => (g.away === team || g.home === team ? 0 : 1);
+  const list = book.on(date).sort((a, b) => mine(a) - mine(b)), g = list.find((x) => x.id === id) ?? list[0];
+  const opening = book.games[0]?.date, wait = opening && book.today < opening && !trial ? Math.round((Date.parse(opening) - Date.parse(book.today)) / 864e5) : 0;
+  const nextDay = [...book.file.pre, ...book.games].map((x) => x.date).filter((d) => d > date).sort()[0];
   return (
     <>
-      {days[days.length - 1].date < now && <p className="note">예정된 경기가 없어서 마지막 경기들을 보여줘요. 시즌이 시작되면 오늘 경기와 예고 선발이 나와요.</p>}
-      <div className="seg dates" role="group" aria-label="날짜">{days.map((x) => <a key={x.date} href={`#games/${x.date}`} aria-current={x === d ? "true" : undefined}>{label(x.date)}</a>)}</div>
-      <div className="matches" role="group" aria-label="경기">
-        {d.games.map((x) => (
-          <a key={x.id} href={`#games/${d.date}/${x.id}`} aria-current={x === g ? "true" : undefined}>
-            <span><Logo team={x.sides[0].team} />{x.sides[0].team}</span><span><Logo team={x.sides[1].team} />{x.sides[1].team}</span>
-            <small>{x.state === "예정" ? x.time : x.state}</small>
-          </a>
-        ))}
+      {trial && <p className="banner"><span>2026년 {day(book.today)} 시점 체험 화면</span><button className="text" onClick={endTrial}>나가기</button></p>}
+      {wait > 0 && <p className="banner"><span><b>{book.file.season} 개막까지 {wait}일</b> 남았어요.</span><button className="text" onClick={startTrial}>지난 시즌으로 체험하기</button></p>}
+      <div className="board">
+        <div className="board-cal">
+          <Month book={book} team={team} pickTeam={pickTeam} date={date} go={to} seasons={info!.seasons} trial={trial}
+            season={(y) => load<{ games: SGame[]; pre: SGame[] }>(`starter/season-${y}.json`).then((f) => { const all = [...f.pre, ...f.games]; to(book.today.startsWith(`${y}`) && all.some((x) => x.date >= book.today) ? book.today : y < +book.today.slice(0, 4) || all[all.length - 1].date < book.today ? all[all.length - 1].date : all[0].date); }, () => {})} />
+        </div>
+        <div className="board-main">
+          {g ? <Game key={`${g.id}|${trial}`} g={g} index={index} state={state} book={book} team={team} date={date} bats={bats} side={side} />
+            : <div className="empty"><p>{slash(date)}은 경기가 없어요.</p>{nextDay && <button className="btn" onClick={() => to(nextDay)}>다음 경기일로 ({slash(nextDay)})</button>}</div>}
+        </div>
+        {list.length > 1 && <Others list={list} book={book} date={date} on={g} to={to} />}
       </div>
-      <Game key={g.id} g={g} date={d.date} team={team} since={data.since} pick={g.id === id ? pick : undefined} />
     </>
   );
 }
 
-function Game({ g, date, team, since, pick }: { g: Match; date: string; team: string; since: string; pick?: string }) {
-  const at = pick ? +(pick === "home") : g.sides[1].team === team ? 1 : 0;
-  if (g.state === "취소") return <p className="empty">취소된 경기예요.</p>;
-  const s = g.sides[at], p = s.against;
+function Others({ list, book, date, on, to }: { list: SGame[]; book: Book; date: string; on: SGame; to: (d: string, g?: string) => void }) {
+  const name = (s: Starter) => <span className={`sp ${s.kind}`}>{s.name ?? "미정"}{s.kind === "pred" && <i>{Math.round(s.p! * 100)}%</i>}</span>;
   return (
-    <section>
-      <div className="duel" role="group" aria-label="타선 선택">
-        {g.sides.map((x, i) => (
-          <div key={x.team} className={at === i ? "on" : undefined}><a href={`#games/${date}/${g.id}/${i ? "home" : "away"}`} aria-current={at === i ? "true" : undefined}>
-            <span className="t"><Logo team={x.team} />{x.team} 타선</span>
-            <b>{rate(x.recent.ops)}</b>
-            <small>최근 20타석 합산 OPS</small>
-          </a>
-            <span className="vs">{x.against ? <>상대 선발 {x.against.id ? <a href={`#p${x.against.id}`}>{x.against.name}</a> : x.against.name}{x.against.hand && !/\([좌우]\)/.test(x.against.name) && ` (${HAND[x.against.hand]})`}</> : "상대 선발 미정"}</span>
-          </div>
-        ))}
-      </div>
-      {s.batters.length ? <Lineup s={s} /> : <p className="empty">아직 라인업이 없어요.</p>}
-      <p className="fine">
-        {s.confirmed ? "선발 라인업이에요." : "라인업 발표 전이라 직전 경기 라인업으로 보여줘요."} 모든 값은 {day(date)} 경기 전까지의 기록이고, 좌우 성적과 맞대결은 {since.slice(0, 4)}년 {day(since)}부터 쌓인 타석이에요. 맞대결은 대부분 몇 타석뿐이라 참고만 하세요.
-      </p>
-      <p className="fine"><b>안타 확률</b>은 상대 선발과의 한 타석에서 안타를 칠 확률, 그 옆은 이 경기에서 안타를 하나라도 칠 확률이에요. 시즌 안타 비율과 상대 선발의 피안타 비율로 계산해요. 최근 흐름은 넣어도 더 맞지 않아서 뺐어요.</p>
-      {p && <a className="link" href={`https://smmartworld.github.io/kbostarter/#game/${date}`}>선발누구에서 {day(date)} 선발 보기</a>}
+    <section className="board-others" aria-label="이날 전체 경기">
+      <h2>{date === book.today ? "오늘" : slash(date)} 경기 선발</h2>
+      {list.map((g) => (
+        <button key={g.id} className={`other${g === on ? " on" : ""}`} aria-current={g === on ? "true" : undefined} onClick={() => { to(date, g.id); scrollTo({ top: 0 }); }}>
+          <span className="t"><Logo team={g.away} />{g.away}</span>{name(book.starter(g, "a"))}
+          <span className="mid">{g.status === "종료" ? `${g.as}:${g.hs}` : g.status === "예정" ? g.time || "예정" : g.status}{g.no > 0 && <small>DH {g.no}</small>}</span>
+          {name(book.starter(g, "h"))}<span className="t">{g.home}<Logo team={g.home} /></span>
+        </button>
+      ))}
     </section>
   );
 }
 
-const meet = (l: Line) => (l.pa ? `${l.ab}타수 ${l.h}안타${l.hr ? ` ${l.hr}홈런` : ""}` : "기록 없음");
+function Game({ g, index, state, book, team, date, bats, side }: { g: SGame; index: Index; state: StarterState; book: Book; team: string; date: string; bats: boolean; side?: string }) {
+  const [match, setMatch] = useState<Match | null | undefined>(undefined); // undefined: 아직 모름, null: 라인업 없음
+  const [now, setNow] = useState<Now | null>(null);
+  // 체험 화면에서는 그 시점보다 뒤의 기록을 보여주지 않는다
+  const known = index.lineups.includes(date) && !(state.trial && date > book.today);
+  useEffect(() => {
+    let live = true;
+    if (known) load<DayLineups>(`lineups/${date}.json`).then((l) => live && setMatch(l.find((x) => x.id === g.id) ?? null), () => live && setMatch(null));
+    load<Now>(state.trial ? "now-replay.json" : "now.json").then((n) => live && setNow(n), () => {});
+    return () => { live = false; };
+  }, [known, date, g.id, state.trial]);
+  const found = known ? match : null;
+  const a = book.starter(g, "a"), h = book.starter(g, "h");
+  const arm = (s: Starter, i: 0 | 1): (ArmForm & { hand: Hand | null }) | null => {
+    if (!s.pid) return null;
+    const x = found?.sides[i].against; // 원정 타선의 상대가 홈 선발
+    if (x?.id === s.pid && x.outings) return { hand: x.hand, form: x.form ?? null, streaks: x.streaks ?? [], outings: x.outings };
+    return date >= book.today && !g.pre ? now?.arms[s.pid] ?? null : null;
+  };
+  const arms = [arm(a, 1), arm(h, 0)] as const, base = `#games/${date}/${g.id}`;
+  const when = date === book.today ? "오늘" : `${day(date)} (${WEEK[new Date(date).getUTCDay()]})`;
+  const past = date < book.today; // 앞날의 경기는 오늘 기준 로테이션 위에서 본다
+  const over = g.status === "종료" || g.status === "노게임";
+  return (
+    <article className="match">
+      <div className="match-head">
+        <h1>{g.away} {over ? <b>{g.as ?? "-"}:{g.hs ?? "-"}</b> : "대"} {g.home}</h1>
+        <span>{g.pre && "시범경기 "}{when} {over ? g.status : g.status === "취소" ? (g.assumed ? "취소로 가정" : "취소") : g.status === "진행" ? "경기 중" : g.time} {g.venue}{g.no > 0 && ` DH ${g.no}차전`}</span>
+      </div>
+      <nav className="tabs" aria-label="경기 정보"><a href={base} aria-current={bats ? undefined : "page"}>선발</a><a href={`${base}/bats`} aria-current={bats ? "page" : undefined}>타선</a></nav>
+      {bats ? <Bats g={g} match={found} now={date >= book.today && !g.pre ? now : null} sps={[a, h]} arms={arms} index={index} team={team} base={base} side={side} />
+        : (
+          <>
+            <div className="arms"><Arm s={a} arm={arms[0]} book={book} g={g} /><Arm s={h} arm={arms[1]} book={book} g={g} /></div>
+            <Candidates g={g} a={a} h={h} book={book} />
+            {!g.pre && book.played(g.away, date).length + book.played(g.home, date).length > 0 && (
+              <section className="part"><h2>두 팀 로테이션</h2><p className="dim">윗줄은 {past ? "이날 전" : "지난"} 5경기, 아랫줄은 {past ? "이날부터" : "앞으로"} 5경기예요.</p>
+                <RotationGrid book={book} team={g.away} date={past ? date : book.today} game={g.id} /><RotationGrid book={book} team={g.home} date={past ? date : book.today} game={g.id} /><Key /></section>
+            )}
+            {g.pre && <p className="note">시범경기는 기록과 예측에 넣지 않아요. 예고 선발과 라인업, 타석 결과만 보여줘요.</p>}
+            {!g.pre && <More g={g} a={a} h={h} book={book} />}
+            <Assume g={g} state={state} book={book} />
+          </>
+        )}
+    </article>
+  );
+}
+
+function Arm({ s, arm, book, g }: { s: Starter; arm: (ArmForm & { hand: Hand | null }) | null; book: Book; g: SGame }) {
+  const l = s.name && !g.pre ? book.stats(s.team, s.name, g.date) : null, mine = s.team === g.away ? g.a : g.h;
+  return (
+    <div className="arm-card">
+      <span className="t"><Logo team={s.team} />{s.team} {s.label}{s.p !== undefined && s.name && <b className="p">{Math.round(s.p * 100)}%</b>}</span>
+      {s.name ? (s.pid ? <a className="name" href={`#p${s.pid}`}>{s.name}</a> : <span className="name">{s.name}</span>) : <span className="name none">미정</span>}
+      <span className="sub-line">{[arm?.hand && !/\([좌우]\)/.test(s.name ?? "") && HAND[arm.hand], s.rest !== null && `${s.rest}일 휴식`].filter(Boolean).join(", ") || "\u00a0"}</span>
+      {s.name && !g.pre && <span className="sub-line">{arm?.form ? <FormTag form={arm.form} /> : <span className="form none">{l && l.n < 10 ? (l.n ? `선발 ${l.n}번, 폼 판단은 10번부터` : "첫 선발") : "\u00a0"}</span>}</span>}
+      {l && l.n > 0 && <dl>{([["ERA", num(l.era, 2)], ["FIP", num(l.fip, 2)], ["WAR", num(l.war, 1)]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      {s.kind === "done" && mine.ip && <span className="today-line">이날 {mine.ip}이닝 {mine.er ?? 0}자책 {mine.np ?? "-"}구</span>}
+      {!s.name && s.kind === "far" && <span className="sub-line">{book.teamRank(s.team)}</span>}
+      {s.name && !g.pre && <span className="sub-line">{book.rank(s.team, s.name, g.date)}</span>}
+    </div>
+  );
+}
+
+// ── 타선 ──────────────────────────────────────────────────────────────────
+interface BatsProps { g: SGame; match: Match | null | undefined; now: Now | null; sps: [Starter, Starter]; arms: readonly [(ArmForm & { hand: Hand | null }) | null, (ArmForm & { hand: Hand | null }) | null]; index: Index; team: string; base: string; side?: string }
+function Bats({ g, match, now, sps, arms, index, team, base, side }: BatsProps) {
+  if (g.status === "취소") return <p className="empty">취소된 경기예요.</p>;
+  if (match === undefined) return <p className="empty">불러오는 중</p>;
+  const at = side ? +(side === "home") : g.home === team ? 1 : 0;
+  const make = (t: string): Side | null => { const x = now?.teams[t]; return x ? { team: t, confirmed: false, batters: x.batters, recent: x.recent, hand: x.recent, against: null } : null; };
+  const sides = match?.sides ?? [make(g.away), make(g.home)], s = sides[at], sp = sps[at ? 0 : 1], arm = arms[at ? 0 : 1];
+  const old = g.date.slice(0, 4) > `${index.season}` && !g.pre;
+  return (
+    <>
+      <div className="seg attack" role="group" aria-label="타선 선택">{[g.away, g.home].map((t, i) => (
+        <a key={t} href={`${base}/bats/${i ? "home" : "away"}`} aria-current={at === i ? "true" : undefined}><b>{t} 공격</b><small>상대 선발 {sps[i ? 0 : 1].name ?? "미정"}</small></a>
+      ))}</div>
+      <div className="facing">
+        <div><small>{sp.team} {sp.label}{sp.p !== undefined && sp.name ? ` ${Math.round(sp.p * 100)}%` : ""}{arm?.hand && `, ${HAND[arm.hand]}`}{sp.rest !== null && `, ${sp.rest}일 휴식`}</small>
+          {sp.pid ? <a className="name" href={`#p${sp.pid}`}>{sp.name}</a> : <span className={`name${sp.name ? "" : " none"}`}>{sp.name ?? "미정"}</span>}</div>
+        {arm?.form && <FormTag form={arm.form} />}
+      </div>
+      {arm && arm.outings.length > 0 && <Starts list={arm.outings} big />}
+      {s && s.batters.length ? (
+        <>
+          <div className="lineup-head"><h2>{s.team} 타선</h2>{s.recent.pa > 0 && <span>최근 20타석 합산 OPS <b>{rate(s.recent.ops)}</b></span>}</div>
+          <Lineup s={s} />
+          <p className="fine">
+            {s.confirmed ? "선발 라인업이에요." : "라인업 발표 전이라 직전 경기 라인업으로 보여줘요."} {g.pre ? "시범경기 타석만 모은 기록이에요." : `모든 값은 이 경기 전까지의 기록이에요.${old ? ` 새 시즌 기록이 쌓이기 전이라 ${index.season}년 마지막 타석을 보여줘요.` : ""}`}
+          </p>
+          {s.batters.some((b) => b.hit) && <p className="fine"><b>안타 확률</b>은 상대 선발과의 한 타석에서 안타를 칠 확률, 그 옆은 이 경기에서 하나라도 칠 확률이에요. 시즌 안타 비율과 상대 선발의 피안타 비율로 계산해요. 맞대결은 {index.since.slice(0, 4)}년 {day(index.since)}부터 쌓인 타석이라 참고만 하세요.</p>}
+        </>
+      ) : <p className="empty">아직 라인업이 없어요.</p>}
+    </>
+  );
+}
+
+const meet = (l: Line) => (l.pa ? `맞대결 ${l.ab}타수 ${l.h}안타${l.hr ? ` ${l.hr}홈런` : ""}` : "첫 맞대결");
 
 function Lineup({ s }: { s: Side }) {
   const p = s.against, hand = p?.hand ? (p.hand === "L" ? "좌투" : "우투") : null;
   return (
-    <>
-      <div className="head game" aria-hidden="true"><span>타순</span><span>최근 20타석 (오른쪽이 최신)</span><span>안타 확률</span><span>{hand ? `${hand} 상대 OPS` : ""}</span><span>{p ? `${p.name} 상대` : ""}</span></div>
-      <ol className="list">
-        {s.batters.map((b, i) => {
-          const body = (
-            <>
-              <span className="who"><i className="ord">{i + 1}</i><b>{b.name}</b><FormTag form={b.form} /></span>
-              <Strip kinds={b.strip} />
-              <Flow streaks={b.streaks} lately={b.lately} lead={`최근 OPS ${rate(b.ops)}`} />
-              <span className="num ops">{b.hit ? <><small>안타 확률</small>{Math.round(b.hit.pa * 100)}%<em>경기 {Math.round(b.hit.game * 100)}%</em></> : "-"}</span>
-              <span className="num hand">{hand && b.hand && <><small>{hand}</small>{rate(b.hand.ops)}<em>{b.hand.pa}타석</em></>}</span>
-              <span className="num meet">{b.sp && <><small>{p!.name} 상대 </small>{meet(b.sp)}</>}</span>
-            </>
-          );
-          return <li key={i}>{b.id ? <a className="row game" href={`#${b.id}`}>{body}</a> : <div className="row game">{body}</div>}</li>;
-        })}
-      </ol>
-    </>
+    <ol className="list nine">
+      {s.batters.map((b, i) => {
+        const body = (
+          <>
+            <span className="who"><i className="ord">{i + 1}</i><b>{b.name}</b>{b.form && b.form.tone !== 0 && <FormTag form={b.form} />}</span>
+            {b.hit && <span className="hit"><small>안타 확률</small> <b>{Math.round(b.hit.pa * 100)}%</b><small className="game-hit">경기 {Math.round(b.hit.game * 100)}%</small></span>}
+            {b.strip.length ? <Strip kinds={b.strip} /> : <span className="dim no-strip">아직 타석이 없어요</span>}
+            <Flow streaks={b.streaks.slice(0, 1)} lately={[]} lead={b.ops === null ? undefined : `최근 OPS ${rate(b.ops)}`} />
+            <span className="versus">{hand && b.hand && b.hand.pa > 0 && <span className="vs-hand">{hand} {rate(b.hand.ops)}</span>}{b.sp && <span>{meet(b.sp)}</span>}</span>
+          </>
+        );
+        return <li key={i}>{b.id ? <a className="row at-bat" href={`#${b.id}`}>{body}</a> : <div className="row at-bat">{body}</div>}</li>;
+      })}
+    </ol>
   );
 }

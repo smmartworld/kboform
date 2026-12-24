@@ -3,6 +3,11 @@ import type { Cell, Form, OutingCell, Role, Streak } from "@/lib/types";
 import { gap, innings, toneOf } from "@/lib/pitch";
 import { CODE } from "@/lib/types";
 
+/** 이 기기에만 기억하는 값 */
+export const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 저장이 막힌 브라우저 */ } },
+};
 export const rate = (v: number | null) => (v === null ? "-" : v.toFixed(3).replace(/^0/, ""));
 export const pct = (x: number, n: number) => (n ? `${Math.round((x / n) * 100)}%` : "-");
 export const day = (d: string) => `${+d.slice(5, 7)}.${+d.slice(8)}`;
