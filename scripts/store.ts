@@ -18,21 +18,22 @@ export const saveFixtures = (f: Record<string, Fixture[]>) => writeFileSync(join
 export const loadOfficial = (season: string) => read<Record<string, import("../src/lib/types.ts").Season>>(join(DATA, season, "official.json"), {});
 
 export const seasons = () => readdirSync(DATA).filter((x) => /^\d{4}$/.test(x)).sort();
-export const dates = (season: string) => {
-  const dir = join(DATA, season, "days");
+/** 시범경기는 pre 폴더에 따로 쌓아 정규시즌 기록과 섞이지 않게 한다 */
+export const dates = (season: string, pre = false) => {
+  const dir = join(DATA, season, pre ? "pre" : "days");
   return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, 10)).sort() : [];
 };
-const dayPath = (date: string) => join(DATA, date.slice(0, 4), "days", `${date}.json`);
-export const loadDay = (date: string) => read<Day>(dayPath(date), {});
+const dayPath = (date: string, pre: boolean) => join(DATA, date.slice(0, 4), pre ? "pre" : "days", `${date}.json`);
+export const loadDay = (date: string, pre = false) => read<Day>(dayPath(date, pre), {});
 /** 타석 하나를 한 줄로 저장해서 깃 변경분이 작게 남는다. 바뀐 게 없으면 쓰지 않는다. */
-export function saveDay(date: string, day: Day): boolean {
+export function saveDay(date: string, day: Day, pre = false): boolean {
   const body = `{\n${Object.keys(day).sort().map((id) => {
     const { state, away, home, box, pa, pit } = day[id];
     return `"${id}":{"state":${json(state)},"away":${json(away)},"home":${json(home)},"box":${json(box)},${pit ? `"pit":${json(pit)},` : ""}"pa":[\n${pa.map((r) => json(r)).join(",\n")}\n]}`;
   }).join(",\n")}\n}\n`;
-  const path = dayPath(date);
+  const path = dayPath(date, pre);
   if (existsSync(path) && readFileSync(path, "utf8") === body) return false;
-  mkdirSync(join(DATA, date.slice(0, 4), "days"), { recursive: true });
+  mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, body);
   return true;
 }

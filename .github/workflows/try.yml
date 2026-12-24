@@ -1,0 +1,26 @@
+name: 통합 수집 시험 (임시)
+on:
+  push:
+    branches: [unified]
+    paths: ['.github/workflows/try.yml']
+permissions:
+  contents: write
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          pip install -q requests==2.32.3; mkdir -p log
+          (python collector/games.py && python collector/games.py --pre 2026 && python collector/games.py --pre 2027) > log/games.txt 2>&1 || true
+          python collector/roster.py > log/roster.txt 2>&1 || true
+          node scripts/collect.ts --pre 2026-03-10 2026-03-27 > log/pre.txt 2>&1 || true
+          node scripts/collect.ts > log/recent.txt 2>&1 || true
+          npm ci >/dev/null 2>&1; (npm run -s data && npm test) > log/build.txt 2>&1 || true
+          git config user.name "github-actions[bot]"; git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data log; git commit -qm "시범경기 2026 수집과 시험 기록"; git pull --rebase -q; git push

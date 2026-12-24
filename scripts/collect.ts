@@ -6,6 +6,8 @@
  *
  *   npm run collect -- --pitchers            투수 기록이 빈 지난 경기와 타자의 치는 손 채우기 (기간도 지정 가능)
  *
+ *   npm run collect -- --pre 2027-03-01 2027-03-20  시범경기를 기간으로 채우기 (평소 실행에서도 2~4월에는 함께 받는다)
+ *
  * 받는 데 실패한 경기는 기존 기록을 그대로 둔다. 빈 값으로 덮어쓰지 않는다.
  */
 import type { Bat, Day, Fixture, Game, Hand, PitRow } from "../src/lib/types.ts";
@@ -46,27 +48,27 @@ const fixtures = loadFixtures(), pitcherList = loadPitchers();
 const nameById = new Map(Object.entries(pitcherList).filter(([, p]) => p.id).map(([k, p]) => [p.id, k.split("|")[1]]));
 
 /** 확정 라인업 [원정, 홈]. 아직 발표 전이면 null */
-async function lineup(id: string): Promise<Fixture["lineup"]> {
-  const raw = JSON.parse(await request("/ws/Schedule.asmx/GetLineUpAnalysis", { leId: "1", srId: "0", seasonId: id.slice(0, 4), gameId: id }));
+async function lineup(id: string, pre: boolean): Promise<Fixture["lineup"]> {
+  const raw = JSON.parse(await request("/ws/Schedule.asmx/GetLineUpAnalysis", { leId: "1", srId: pre ? "1" : "0", seasonId: id.slice(0, 4), gameId: id }));
   if (raw?.[0]?.[0]?.LINEUP_CK !== true) return [null, null];
   const names = (x: string) => (JSON.parse(x).rows as { row: { Text: string }[] }[]).map((r) => r.row[2].Text.trim());
   const home = names(raw[3][0]), away = names(raw[4][0]);
   return [away.length === 9 ? away : null, home.length === 9 ? home : null];
 }
 
-async function preview(date: string, list: Listed[]) {
+async function preview(date: string, list: Listed[], pre: boolean) {
   const old = new Map((fixtures[date] ?? []).map((f) => [f.id, f]));
-  const out: Fixture[] = [];
+  const out: Fixture[] = (fixtures[date] ?? []).filter((f) => !!f.pre !== pre); // 정규시즌과 시범경기는 서로 건드리지 않는다
   for (const g of list) {
     const away = g.AWAY_NM.trim(), home = g.HOME_NM.trim();
     if (!TEAMS.includes(away as never) || !TEAMS.includes(home as never)) continue;
     const was = old.get(g.G_ID), sp = (n: string | null, i: number | null, k: 0 | 1) => nameById.get(String(i ?? "")) ?? ((n ?? "").trim() || was?.sp[k] || "");
     const f: Fixture = {
       id: g.G_ID, away, home, time: g.G_TM, state: String(g.CANCEL_SC_ID) !== "0" || g.GAME_STATE_SC === "4" ? "취소" : ({ "2": "진행", "3": "종료" } as const)[g.GAME_STATE_SC as "2"] ?? "예정",
-      sp: [sp(g.T_PIT_P_NM, g.T_PIT_P_ID, 0), sp(g.B_PIT_P_NM, g.B_PIT_P_ID, 1)], lineup: was?.lineup ?? [null, null],
+      sp: [sp(g.T_PIT_P_NM, g.T_PIT_P_ID, 0), sp(g.B_PIT_P_NM, g.B_PIT_P_ID, 1)], lineup: was?.lineup ?? [null, null], ...(pre && { pre }),
     };
     if (date === today && f.state !== "취소" && !(f.lineup[0] && f.lineup[1])) {
-      try { f.lineup = await lineup(f.id); } catch (e) { console.warn(`  ${f.id} 라인업 실패: ${(e as Error).message}`); }
+      try { f.lineup = await lineup(f.id, pre); } catch (e) { console.warn(`  ${f.id} 라인업 실패: ${(e as Error).message}`); }
     }
     out.push(f);
   }
@@ -92,10 +94,10 @@ async function speeds(id: string, game: Game) {
   }
 }
 
-async function collectDay(date: string): Promise<{ day: Day; failed: number }> {
-  const day = loadDay(date);
-  const list = (JSON.parse(await request("/ws/Main.asmx/GetKboGameList", { leId: "1", srId: "0", date: date.replaceAll("-", "") })).game ?? []) as Listed[];
-  if (date >= today) await preview(date, list);
+async function collectDay(date: string, pre = false): Promise<{ day: Day; failed: number }> {
+  const day = loadDay(date, pre);
+  const list = (JSON.parse(await request("/ws/Main.asmx/GetKboGameList", { leId: "1", srId: pre ? "1" : "0", date: date.replaceAll("-", "") })).game ?? []) as Listed[];
+  if (date >= today) await preview(date, list, pre);
   if (date > today) return { day: {}, failed: 0 };
   let failed = 0;
   for (const g of list) {
@@ -104,12 +106,12 @@ async function collectDay(date: string): Promise<{ day: Day; failed: number }> {
     if (String(g.CANCEL_SC_ID) !== "0" || g.GAME_STATE_SC === "4") { delete day[g.G_ID]; continue; } // 우천취소·노게임
     if (!["2", "3"].includes(g.GAME_STATE_SC) || day[g.G_ID]?.state === "종료") continue;
     try {
-      const html = await request(`/Game/LiveTextView2.aspx?leagueId=1&seriesId=0&gameId=${g.G_ID}&gyear=${date.slice(0, 4)}`);
+      const html = await request(`/Game/LiveTextView2.aspx?leagueId=1&seriesId=${pre ? 1 : 0}&gameId=${g.G_ID}&gyear=${date.slice(0, 4)}`);
       const { pa, box, pit } = parseRelay(html);
       const game: Game = { state: g.GAME_STATE_SC === "3" ? "종료" : "진행", away, home, pa, box };
       let lines = pit;
       if (game.state === "종료") {
-        try { lines = await official(g.G_ID); } catch (e) { console.warn(`  ${g.G_ID} 승패 기록 없이 저장: ${(e as Error).message}`); }
+        try { lines = await official(g.G_ID, pre); } catch (e) { console.warn(`  ${g.G_ID} 승패 기록 없이 저장: ${(e as Error).message}`); }
       }
       pitching(g.G_ID, game, lines);
       if (game.state === "종료") { check(g.G_ID, game); await speeds(g.G_ID, game); }
@@ -122,7 +124,7 @@ async function collectDay(date: string): Promise<{ day: Day; failed: number }> {
   return { day, failed };
 }
 
-const official = async (id: string) => parseBox(await request("/ws/Schedule.asmx/GetBoxScoreScroll", { leId: "1", srId: "0", seasonId: id.slice(0, 4), gameId: id }));
+const official = async (id: string, pre = false) => parseBox(await request("/ws/Schedule.asmx/GetBoxScoreScroll", { leId: "1", srId: pre ? "1" : "0", seasonId: id.slice(0, 4), gameId: id }));
 
 /** 투수 기록을 붙이고, 타석의 투수 이름을 공식 등판 순서에 맞춘 뒤 대조한다 */
 function pitching(id: string, g: Game, lines: PitLine[]) {
@@ -315,11 +317,32 @@ async function fillPitchers(from = "", to = "9999") {
   if (failed) process.exitCode = 1;
 }
 
-const args = process.argv.slice(2), only = args[0] === "--pitchers";
-const [from, to] = only ? args.slice(1) : args;
+const args = process.argv.slice(2), only = args[0] === "--pitchers", preOnly = args[0] === "--pre";
+const [from, to] = only || preOnly ? args.slice(1) : args;
 if (from && !(/^\d{4}-\d\d-\d\d$/.test(from) && /^\d{4}-\d\d-\d\d$/.test(to ?? ""))) throw new Error("날짜는 2026-03-28 2026-05-17 형식으로 두 개를 넣어주세요.");
 if (only) await fillPitchers(from, to);
-else await collectRecent();
+else {
+  if (!preOnly) await collectRecent();
+  // 시범경기는 따로 받아서, 여기서 막혀도 정규시즌 수집에는 영향이 없다
+  if (preOnly || (!from && +today.slice(5, 7) >= 2 && +today.slice(5, 7) <= 4)) await collectPreseason();
+}
+
+async function collectPreseason() {
+  const days = new Set<string>();
+  if (from) for (let d = from; d <= to && d <= today; d = plus(d, 1)) days.add(d);
+  else for (let i = -3; i <= 2; i++) days.add(plus(today, i));
+  let failed = 0, saved = 0;
+  for (const d of [...days].sort()) {
+    try {
+      const r = await collectDay(d, true);
+      failed += r.failed;
+      if (d <= today && (Object.keys(r.day).length || dates(d.slice(0, 4), true).includes(d)) && saveDay(d, r.day, true)) saved++;
+    } catch (e) { failed++; console.warn(`  시범경기 ${d} 실패: ${(e as Error).message}`); }
+  }
+  saveFixtures(fixtures);
+  console.log(`시범경기 ${days.size}일 조회, ${saved}일 갱신, 실패 ${failed}`);
+  if (failed) process.exitCode = 1;
+}
 
 async function collectRecent() {
   const days = new Set<string>();

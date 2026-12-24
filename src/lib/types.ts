@@ -23,7 +23,7 @@ export interface Streak { text: string; good: boolean }
 export type Hand = "L" | "R" | "U";
 export interface Pitcher { id: string; hand: Hand | null }
 /** 앞으로의 경기와 방금 끝난 경기. 선발과 라인업은 [원정, 홈] */
-export interface Fixture { id: string; away: string; home: string; time: string; state: "예정" | "진행" | "종료" | "취소"; sp: [string, string]; lineup: [string[] | null, string[] | null] }
+export interface Fixture { id: string; away: string; home: string; time: string; state: "예정" | "진행" | "종료" | "취소"; sp: [string, string]; lineup: [string[] | null, string[] | null]; pre?: boolean }
 
 /** 화면으로 보내는 타석 */
 export interface Pa {
@@ -37,14 +37,19 @@ export interface Summary {
   id: string; name: string; no: number | null; pos: string; team: string; season: Season;
   recent: Line; week: Line; series: Line; strip: Cell[]; lately: string[]; streaks: Streak[]; order: number | null; from: string; last: string; form: Form | null; pa: number;
 }
-export interface Index { season: number; since: string; through: string; weekFrom: string; series: Record<string, { opp: string; from: string; to: string }>; players: Summary[] }
+export interface Index { /** 타선 파일이 있는 날짜 */ lineups: string[]; /** 리그 전체 투수로 맞춘 FIP 상수 */ fip: number; season: number; since: string; through: string; weekFrom: string; series: Record<string, { opp: string; from: string; to: string }>; players: Summary[] }
 export interface Detail { pas: Pa[]; before: Line; curve: [string, number][]; notes: string[]; vsL: Line; vsR: Line }
 
 /** 경기 화면. 모든 값은 그 경기 전날까지의 기록으로 계산한다 */
 export interface Batter { id: string | null; name: string; strip: Cell[]; lately: string[]; streaks: Streak[]; ops: number | null; form: Form | null; hit: { pa: number; game: number } | null; hand: Line | null; sp: Line | null }
-export interface Side { team: string; confirmed: boolean; batters: Batter[]; recent: Line; hand: Line; against: { name: string; hand: Hand | null; id: string | null } | null }
-export interface Match { id: string; time: string; state: Fixture["state"]; sides: [Side, Side] }
-export interface Schedule { days: { date: string; games: Match[] }[]; since: string }
+export interface Side { team: string; confirmed: boolean; batters: Batter[]; recent: Line; hand: Line; against: ({ name: string; hand: Hand | null; id: string | null } & Partial<ArmForm>) | null }
+/** 그 경기 전날까지 본 투수의 폼과 최근 등판 다섯 번 */
+export interface ArmForm { form: Form | null; streaks: Streak[]; outings: OutingCell[] }
+export interface Match { id: string; time: string; state: Fixture["state"]; pre?: boolean; sides: [Side, Side] }
+/** lineups/<날짜>.json. 하루치 경기의 양 팀 타선과 상대 선발 */
+export type DayLineups = Match[];
+/** now.json. 라인업과 선발이 아직 없는 먼 경기에 쓰는, 기준일 현재의 팀별 직전 타선과 투수 폼 */
+export interface Now { date: string; teams: Record<string, Batter[]>; arms: Record<string, ArmForm & { hand: Hand | null }> }
 
 /** 투수 화면 */
 export type Role = "선발" | "불펜";

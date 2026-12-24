@@ -2,20 +2,21 @@ name: 데이터 갱신
 
 on:
   schedule:
-    # 시즌 중(3~10월) 한국시간 14:17~23:47에 30분마다, 자정 뒤와 아침에 한 번씩
+    # 시즌 중(3~10월) 한국시간 14:17~23:47에 30분마다, 자정 뒤와 오전에는 한 시간마다
     - cron: '17,47 5-14 * 3-10 *'
-    - cron: '17 15,22 * 3-10 *'
-    # 비시즌: 저장소가 60일 조용하면 GitHub가 예약 실행을 꺼버리므로 한 달에 두 번 흔적을 남긴다
-    - cron: '17 3 1,15 1,2,11,12 *'
+    - cron: '17 0-4,15,22 * 3-10 *'
+    # 비시즌: 다음 시즌 일정만 하루 한 번
+    - cron: '17 3 * 1,2,11,12 *'
   workflow_dispatch:
     inputs:
       mode:
         description: 할 일
         type: choice
         options:
-          - 경기 수집
+          - 전체 수집
           - 투수 기록 채우기
-        default: 경기 수집
+          - 시범경기 채우기
+        default: 전체 수집
       from:
         description: 시작일 (예 2026-03-28, 비우면 최근 경기만)
         required: false
@@ -39,18 +40,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: 비시즌 흔적
-        if: github.event.schedule == '17 3 1,15 1,2,11,12 *'
-        run: date -u +%F > data/last-check.txt
-      - name: 경기와 타석
-        if: github.event.schedule != '17 3 1,15 1,2,11,12 *'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # 세 수집은 서로 기다리지 않는다. 하나가 막혀도 나머지는 저장되고, 실패는 맨 끝에서 알린다
+      - name: 일정과 선발
+        id: games
+        continue-on-error: true
+        run: |
+          pip install -q requests==2.32.3
+          python collector/games.py
+      - name: 1군 등록 명단
+        id: roster
+        continue-on-error: true
+        run: python collector/roster.py
+      - name: 타석과 라인업
+        id: bats
+        if: github.event.schedule != '17 3 * 1,2,11,12 *'
+        continue-on-error: true
         env:
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
-          PITCHERS: ${{ inputs.mode == '투수 기록 채우기' && '1' || '' }}
-        run: node scripts/collect.ts ${PITCHERS:+--pitchers} ${FROM:+"$FROM" "$TO"}
+          MODE: ${{ inputs.mode == '투수 기록 채우기' && '--pitchers' || inputs.mode == '시범경기 채우기' && '--pre' || '' }}
+        run: node scripts/collect.ts ${MODE:+"$MODE"} ${FROM:+"$FROM" "$TO"}
+      - name: 비시즌 흔적
+        # 저장소가 60일 조용하면 GitHub가 예약 실행을 꺼버리므로 한 달에 두 번 흔적을 남긴다
+        run: |
+          case "$(date -u +%m-%d)" in 01-01|01-15|02-01|02-15|11-01|11-15|12-01|12-15) date -u +%F > data/last-check.txt;; esac
       - name: 저장
-        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -60,3 +77,8 @@ jobs:
             git pull --rebase -q
             git push
           fi
+      - name: 실패 알림
+        if: steps.games.outcome == 'failure' || steps.roster.outcome == 'failure' || steps.bats.outcome == 'failure'
+        run: |
+          echo "일정과 선발: ${{ steps.games.outcome }}, 등록 명단: ${{ steps.roster.outcome }}, 타석: ${{ steps.bats.outcome }}"
+          exit 1

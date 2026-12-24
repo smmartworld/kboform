@@ -1,7 +1,7 @@
 /** 투수 화면용 public/data/pitchers.json 과 pitchers/<ID>.json 을 만든다. 공식 투수 기록이 있는 경기만 쓴다. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Faced, Hand, Index, Outing, Pitcher, PitcherDetail, PitcherIndex, PitcherSummary, Player } from "../src/lib/types.ts";
+import type { ArmForm, Faced, Hand, Index, Outing, Pitcher, PitcherDetail, PitcherIndex, PitcherSummary, Player } from "../src/lib/types.ts";
 import { fipConstant, pitchForm, pitchStreaks, roleOf, shift, SPAN, total } from "../src/lib/pitch.ts";
 import { classify, line } from "../src/lib/stats.ts";
 import { dates, loadDay } from "./store.ts";
@@ -58,5 +58,16 @@ export function buildPitchers({ out, season, series, weekFrom, players, pitchers
   }
   writeFileSync(join(out, "pitchers.json"), JSON.stringify({ missing, players: list } satisfies PitcherIndex));
   console.log(`투수 ${list.length}명${missing ? `, 투수 기록 없는 경기 ${missing}개` : ""}${unknown.size ? `, ID 없는 투수: ${[...unknown].slice(0, 5).join(", ")}` : ""}`);
-  return (team: string, name: string) => { const id = pitchers[`${team}|${name}`]?.id; return id && all.has(id) ? id : null; };
+  const cell = ({ date, opp, home, sp, outs, np, r, er, dec, kinds }: Outing) => ({ date, opp, home, sp, outs, np, r, er, dec, k: kinds.filter((x) => x === "K").length });
+  /** 그 날짜 전까지의 등판으로 본 폼 */
+  const at = (id: string, date: string): ArmForm => {
+    const past = (all.get(id)?.outings ?? []).filter((x) => x.date < date), role = past.length ? roleOf(past) : "선발";
+    return { form: pitchForm(past, role), streaks: pitchStreaks(past, role), outings: past.filter((x) => x.sp).slice(-5).map(cell) };
+  };
+  return {
+    constant, at,
+    page: (team: string, name: string) => { const id = pitchers[`${team}|${name}`]?.id; return id && all.has(id) ? id : null; },
+    /** 최근 40일 안에 선발로 나온 투수 */
+    starters: (date: string) => [...all].filter(([, p]) => p.outings.some((x) => x.sp && x.date < date && Date.parse(date) - Date.parse(x.date) <= 40 * 864e5)).map(([id, p]) => ({ id, hand: p.hand })),
+  };
 }
