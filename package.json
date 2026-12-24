@@ -10,7 +10,7 @@
     "build": "npm run data && next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test scripts/test.ts scripts/starter/test.mjs"
+    "test": "node --test scripts/test.ts scripts/starter/test.mjs scripts/starter/book-test.ts"
   },
   "dependencies": {
     "next": "^16.5.3",

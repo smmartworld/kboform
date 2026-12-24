@@ -53,7 +53,9 @@ export class Book {
   constructor(file: SeasonFile, assume: Change[], weights: number[], today: string, fip: number | null) {
     this.file = file; this.weights = weights; this.today = today; this.fip = fip;
     this.changes = [...file.changes, ...assume];
-    this.games = applyChanges(file.games, this.changes);
+    // 선발을 바꿔 넣은 경기에는 원래 선발의 선수 번호가 남지 않게 한다
+    const own = (l: StartLine): StartLine => (l.set ? { sp: l.sp, set: l.set } : l);
+    this.games = applyChanges(file.games, this.changes).map((g) => (g.a.set || g.h.set ? { ...g, a: own(g.a), h: own(g.h) } : g));
     this.raw = new Map([...this.games, ...file.pre].map((g) => [g.id, g]));
   }
   private once<T>(key: string, make: () => T): T {
@@ -96,14 +98,14 @@ export class Book {
       return make(l.sp, kind, { local: "내 가정", admin: "등록된 선발", official: "예고 선발" }[kind]);
     }
     if (g.status === "취소") return make(null, "none", "취소");
-    if (g.pre) return make(null, "none", "미정");
+    if (g.pre) return make(null, "none", "선발");
     const p = this.near(team)[g.id];
     if (!p) {
       const ready = g.status === "예정" && g.date >= this.today && startsOf(this.list(team)).length >= 5;
-      return ready ? make(null, "far", "아직 후보 단계", { ranked: this.far(team)[g.id]?.ranked }) : make(null, "none", "미정");
+      return ready ? make(null, "far", "아직 후보 단계", { ranked: this.far(team)[g.id]?.ranked }) : make(null, "none", "선발");
     }
     const top = p.ranked.find((x) => x.name === p.pick);
-    if (!top) return make(null, "none", "미정");
+    if (!top) return make(null, "none", "선발");
     if (top.name === OTHER) return make(null, "other", "대체 선발 예상", { p: top.p, top, ranked: p.ranked });
     return make(top.name, "pred", "예상 선발", { p: top.p, top, ranked: p.ranked, rest: top.rest });
   }
@@ -194,13 +196,17 @@ export class Book {
       for (const s of starts.slice(-8).reverse()) if (recent.length < (six ? 6 : 5) && !recent.includes(s.sp!)) recent.push(s.sp!);
       const queue = recent.reverse().filter((n) => !(baseName(n) in off) && !out.has(n));
       const ready = starts.length >= 5;
-      const next = this.list(team).filter((g) => g.date >= date && g.status !== "취소").slice(0, 5).map((g) => {
+      const coming = this.list(team).filter((g) => g.date >= date && g.status !== "취소").slice(0, 5).map((g) => {
         const s = this.starter(this.raw.get(g.id)!, g.home ? "h" : "a"), guess = s.kind === "pred" || s.kind === "other" || s.kind === "far";
-        const unsure = guess && (!s.name || (s.p ?? 0) < UNSURE);
+        return { g, s, guess, unsure: guess && (!s.name || (s.p ?? 0) < UNSURE) };
+      });
+      const next = coming.map(({ g, s, guess, unsure }, i) => {
         const c = cell(g, unsure ? null : s.name, guess ? s.p ?? null : null);
         const at = c.name ? queue.indexOf(c.name) : -1;
         c.odd = ready && (unsure ? s.kind !== "far" : !!c.name && at !== 0);
         if (at >= 0) queue.splice(0, at + 1); // 건너뛴 투수는 이번 바퀴에서 뺀다
+        // 순번에 없던 투수가 끼어든 자리: 원래 차례이던 투수가 곧 나오면 하루 밀린 것이고, 아니면 그 자리를 대신한 것이다
+        else if (c.odd && !coming.slice(i + 1, i + 3).some((x) => !x.unsure && x.s.name === queue[0])) queue.shift();
         if (c.name) queue.push(c.name);
         return c;
       });

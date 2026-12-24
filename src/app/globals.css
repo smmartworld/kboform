@@ -284,7 +284,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 .row.at-bat > .who { grid-area: who; } .row.at-bat > .hit { grid-area: hit; } .row.at-bat > .flow { grid-area: flow; justify-content: flex-start; } .row.at-bat > .no-strip { grid-area: strip; font-size: 13.5px; }
 .row.at-bat > .strip { grid-area: strip; width: 100%; grid-auto-columns: minmax(0, 1fr); justify-content: stretch; } .row.at-bat > .strip:not(:has(i:nth-child(20))) { grid-template-columns: repeat(20, minmax(0, 1fr)); }
 .row.at-bat .form { text-align: left; font-size: 13px; }
-.hit { white-space: nowrap; } .hit b { font-size: 16px; } .game-hit { margin-left: 6px; }
+.hit { white-space: nowrap; justify-self: end; } .hit b { font-size: 16px; } .game-hit { margin-left: 6px; }
 .versus { grid-area: versus; text-align: right; font-size: 13px; color: var(--sub); white-space: nowrap; } .vs-hand { margin-right: 8px; }
 
 .more { margin: 0 -16px; border-top: 8px solid var(--field); padding: 2px 16px; } .more[open] { padding-bottom: 16px; } .more > summary { border: 0; color: var(--ink); min-height: 50px; font-size: 16px; } .more .dim { font-size: 13.5px; }

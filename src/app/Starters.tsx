@@ -1,5 +1,5 @@
 import type { Book, Starter } from "@/lib/book";
-import { OTHER, reason, slash } from "@/lib/book";
+import { OTHER, outsOf, reason, slash } from "@/lib/book";
 import type { SGame } from "@/lib/starter-types";
 import { innings } from "@/lib/pitch";
 import { Logo } from "./ui";
@@ -48,7 +48,7 @@ export function More({ g, a, h, book }: { g: SGame; a: Starter; h: Starter; book
     return (
       <div key={s.team}><h3><Logo team={s.team} />{s.name}</h3>
         {list.length ? <table><thead><tr><th>날짜</th><th>상대</th><th>이닝</th><th>자책</th><th>안타</th><th>투구</th><th>휴식</th></tr></thead><tbody>
-          {list.map((r) => <tr key={r.id}><td>{slash(r.date)}</td><td>{r.opp}</td><td>{r.line.ip ?? "-"}</td><td>{r.line.er ?? "-"}</td><td>{r.line.h ?? "-"}</td><td>{r.line.np ?? "-"}</td><td>{r.rest === null ? "-" : `${r.rest}일`}</td></tr>)}
+          {list.map((r) => <tr key={r.id}><td>{slash(r.date)}</td><td>{r.opp}</td><td>{r.line.ip ? innings(outsOf(r.line.ip)) : "-"}</td><td>{r.line.er ?? "-"}</td><td>{r.line.h ?? "-"}</td><td>{r.line.np ?? "-"}</td><td>{r.rest === null ? "-" : `${r.rest}일`}</td></tr>)}
         </tbody></table> : <p className="dim">이번 시즌 선발 등판이 없어요.</p>}
       </div>
     );

@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import type { ArmForm, DayLineups, Hand, Index, Line, Match, Now, Side } from "@/lib/types";
 import type { Book, Starter } from "@/lib/book";
-import { slash } from "@/lib/book";
+import { outsOf, slash } from "@/lib/book";
+import { innings } from "@/lib/pitch";
 import type { SGame } from "@/lib/starter-types";
 import Assume from "./Assume";
 import Month from "./Month";
@@ -29,7 +30,7 @@ export default function Games({ index, state, team, pickTeam, date: asked, id, t
   const date = asked && /^\d{4}-\d\d-\d\d$/.test(asked) ? asked : defaultDate(book);
   const bats = tab === "bats" || tab === "home" || tab === "away"; // 예전 주소의 home·away도 타선으로 연다
   const side = tab === "home" || tab === "away" ? tab : pick;
-  const to = (d: string, g?: string) => { location.hash = `games/${d}${g ? `/${g}` : ""}${g && bats ? "/bats" : ""}`; };
+  const to = (d: string, g?: string) => { location.hash = `games/${d}${g || bats ? `/${g ?? ""}` : ""}${bats ? "/bats" : ""}`; };
   const mine = (g: SGame) => (g.away === team || g.home === team ? 0 : 1);
   const list = book.on(date).sort((a, b) => mine(a) - mine(b)), g = list.find((x) => x.id === id) ?? list[0];
   const opening = book.games[0]?.date, wait = opening && book.today < opening && !trial ? Math.round((Date.parse(opening) - Date.parse(book.today)) / 864e5) : 0;
@@ -37,7 +38,7 @@ export default function Games({ index, state, team, pickTeam, date: asked, id, t
   return (
     <>
       {trial && <p className="banner"><span>2026년 {day(book.today)} 시점 체험 화면</span><button className="text" onClick={endTrial}>나가기</button></p>}
-      {wait > 0 && <p className="banner"><span><b>{book.file.season} 개막까지 {wait}일</b> 남았어요.</span><button className="text" onClick={startTrial}>지난 시즌으로 체험하기</button></p>}
+      {wait > 0 && <p className="banner"><span><b>{book.file.season} 개막까지 {wait}일</b></span><button className="text" onClick={startTrial}>지난 시즌으로 체험하기</button></p>}
       <div className="board">
         <div className="board-cal">
           <Month book={book} team={team} pickTeam={pickTeam} date={date} go={to} seasons={info!.seasons} trial={trial}
@@ -126,7 +127,7 @@ function Arm({ s, arm, book, g }: { s: Starter; arm: (ArmForm & { hand: Hand | n
       <span className="sub-line">{[arm?.hand && !/\([좌우]\)/.test(s.name ?? "") && HAND[arm.hand], s.rest !== null && `${s.rest}일 휴식`].filter(Boolean).join(", ") || "\u00a0"}</span>
       {s.name && !g.pre && <span className="sub-line">{arm?.form ? <FormTag form={arm.form} /> : <span className="form none">{l && l.n < 10 ? (l.n ? `선발 ${l.n}번, 폼 판단은 10번부터` : "첫 선발") : "\u00a0"}</span>}</span>}
       {l && l.n > 0 && <dl>{([["ERA", num(l.era, 2)], ["FIP", num(l.fip, 2)], ["WAR", num(l.war, 1)]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
-      {s.kind === "done" && mine.ip && <span className="today-line">이날 {mine.ip}이닝 {mine.er ?? 0}자책 {mine.np ?? "-"}구</span>}
+      {s.kind === "done" && mine.ip && <span className="today-line">이날 {innings(outsOf(mine.ip))}이닝 {mine.er ?? 0}자책 {mine.np ?? "-"}구</span>}
       {!s.name && s.kind === "far" && <span className="sub-line">{book.teamRank(s.team)}</span>}
       {s.name && !g.pre && <span className="sub-line">{book.rank(s.team, s.name, g.date)}</span>}
     </div>
