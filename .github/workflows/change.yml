@@ -10,7 +10,7 @@ on:
       team:
         description: 팀
         type: choice
-        options: [삼성, 두산, KT, SSG, LG, NC, 한화, 롯데, KIA, 키움]
+        options: [삼성, 두산, KT, KIA, LG, SSG, 롯데, NC, 한화, 키움]
       type:
         description: 유형
         type: choice

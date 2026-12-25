@@ -177,7 +177,7 @@ function Bullpen({ g, pens }: { g: SGame; pens: [Pen | undefined, Pen | undefine
             <ul>{p?.arms.map((x) => {
               const list = x.last.map(([date, np]) => ({ date, np })), rest = restOf(list, g.date), thrown = days.map((d) => list.filter((y) => y.date === d).reduce((a, y) => a + y.np, 0));
               return (
-                <li key={x.id}><a href={`#p${x.id}`}>
+                <li key={x.id} className={x.id === p.closer ? "closer" : undefined}><a href={`#p${x.id}`}>
                   <span><b>{x.name}</b><small className={rest.tired ? "tired" : ""}>{rest.tired ? rest.text : x.s > x.h ? `${x.s}세이브` : x.h ? `${x.h}홀드` : `ERA ${era(x.era)}`}</small></span>
                   <span className="pen-cells" role="img" aria-label={`최근 사흘 투구 수 ${thrown.join(", ")}`}>{thrown.map((n, k) => <i key={k} className={n >= 25 ? "p3" : n >= 15 ? "p2" : n ? "p1" : ""}>{n || ""}</i>)}</span>
                 </a></li>
@@ -186,7 +186,7 @@ function Bullpen({ g, pens }: { g: SGame; pens: [Pen | undefined, Pen | undefine
           </div>
         );
       })}</div>
-      <p className="fine">최근 자주 나온 다섯 명이고, 숫자는 {days.map((d) => WEEK[new Date(d).getUTCDay()]).join("·")}요일에 던진 공 개수예요.</p>
+      <p className="fine">필승조부터 보여주고, 선 아래가 마무리예요. 숫자는 {days.map((d) => WEEK[new Date(d).getUTCDay()]).join("·")}요일에 던진 공 개수예요.</p>
     </section>
   );
 }

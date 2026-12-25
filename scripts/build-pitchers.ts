@@ -64,11 +64,11 @@ export function buildPitchers({ out, season, series, weekFrom, players, pitchers
     const past = (all.get(id)?.outings ?? []).filter((x) => x.date < date), role = past.length ? roleOf(past) : "선발";
     return { form: pitchForm(past, role), streaks: pitchStreaks(past, role), outings: past.filter((x) => x.sp).slice(-5).map(cell) };
   };
-  /** 그 경기 전의 불펜. 최근 14일 안에 구원으로 나온 투수 가운데 최근 세이브·홀드가 많고 자주 나온 다섯 명을 고른다 */
+  /** 그 경기 전의 불펜. 최근 14일 안에 구원으로 나온 투수 가운데 최근 홀드가 많고 자주 나온 순서로 일곱 명을 고른다 */
   const pen = (team: string, date: string, roster: Set<string> | null): Pen => {
-    const ago = (x: Outing) => gap(date, x.date), held = (x: Outing) => x.dec === "세" || x.dec === "홀";
+    const ago = (x: Outing) => gap(date, x.date);
     let outs = 0, er = 0;
-    const arms: [number, Pen["arms"][number]][] = [];
+    const arms: { key: number; saves: number; arm: Pen["arms"][number] }[] = [];
     for (const [id, p] of all) {
       const past = p.outings.filter((x, i) => x.date < date && p.teams[i] === team), relief = past.filter((x) => !x.sp);
       for (const x of relief) { outs += x.outs; er += x.er; }
@@ -76,10 +76,13 @@ export function buildPitchers({ out, season, series, weekFrom, players, pitchers
       if (!lately.length || p.teams[p.outings.filter((x) => x.date < date).length - 1] !== team || roleOf(past) !== "불펜") continue;
       if (roster && !roster.has(p.name.replace(/\(.*\)$/, ""))) continue;
       const t = total(past, constant), month = relief.filter((x) => ago(x) <= 30);
-      const key = month.filter((x) => x.dec === "세").length * 3 + month.filter(held).length * 2 + lately.length;
-      arms.push([key, { id, name: p.name, era: t.era === Infinity ? null : t.era, s: t.s, h: t.h, last: past.filter((x) => ago(x) <= 7).map((x) => [x.date, x.np, x.outs, x.r]) }]);
+      const saves = month.filter((x) => x.dec === "세").length, holds = month.filter((x) => x.dec === "홀").length;
+      arms.push({ key: (saves + holds) * 2 + (lately.length + t.s + t.h) * 0.5, saves, arm: { id, name: p.name, era: t.era === Infinity ? null : t.era, s: t.s, h: t.h, last: past.filter((x) => ago(x) <= 7).map((x) => [x.date, x.np, x.outs, x.r]) } });
     }
-    return { era: outs ? (er * 27) / outs : null, arms: arms.sort((a, b) => b[0] - a[0]).slice(0, 5).map((x) => x[1]) };
+    // 마무리는 최근 한 달 세이브가 가장 많은 투수. 맨 아래에 따로 두고, 위에는 필승조부터 여섯 명
+    const closer = [...arms].sort((a, b) => b.saves - a.saves || b.arm.s - a.arm.s).find((x) => x.saves >= 2 || x.arm.s >= 5);
+    const rest = arms.filter((x) => x !== closer).sort((a, b) => b.key - a.key).slice(0, closer ? 6 : 7);
+    return { era: outs ? (er * 27) / outs : null, arms: [...rest, ...(closer ? [closer] : [])].map((x) => x.arm), ...(closer && { closer: closer.arm.id }) };
   };
   return {
     constant, at, pen,

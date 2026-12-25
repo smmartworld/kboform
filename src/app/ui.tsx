@@ -93,4 +93,4 @@ export function FormTag({ form }: { form: Form | null }) {
 }
 
 // eslint-disable-next-line @next/next/no-img-element
-export const Logo = ({ team }: { team: string }) => <img className="logo" src={`/logos/${CODE[team]}.png`} alt={team} width={24} height={24} />;
+export const Logo = ({ team }: { team: string }) => <img className="logo" src={`/logos/${CODE[team]}.webp`} alt={team} width={24} height={24} />;

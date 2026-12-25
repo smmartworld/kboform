@@ -1,5 +1,5 @@
-/** 화면에 늘어놓는 순서. 성우가 정한 순서라 순위와 상관없이 고정이다 */
-export const TEAMS = ["삼성", "두산", "KT", "SSG", "LG", "NC", "한화", "롯데", "KIA", "키움"] as const;
+/** 화면에 나오는 팀 순서. 삼성·두산은 고정, 나머지는 지난 정규시즌(2026) 순위 */
+export const TEAMS = ["삼성", "두산", "KT", "KIA", "LG", "SSG", "롯데", "NC", "한화", "키움"] as const;
 export const CODE: Record<string, string> = {
   삼성: "SS", LG: "LG", KT: "KT", KIA: "HT", 두산: "OB", 한화: "HH", NC: "NC", 롯데: "LT", SSG: "SK", 키움: "WO",
 };
@@ -46,7 +46,8 @@ export interface Batter { id: string | null; name: string; strip: Cell[]; lately
 export interface Side { team: string; confirmed: boolean; batters: Batter[]; recent: Line; hand: Line; against: ({ name: string; hand: Hand | null; id: string | null } & Partial<ArmForm>) | null; /** 이 팀의 불펜 */ pen?: Pen }
 /** 그 경기 전까지 본 불펜. last는 직전 이레의 등판 [날짜, 투구 수, 아웃, 실점] */
 export interface PenArm { id: string; name: string; era: number | null; s: number; h: number; last: [string, number, number, number][] }
-export interface Pen { era: number | null; arms: PenArm[] }
+/** closer는 마무리의 id. 있으면 arms의 맨 끝에 온다 */
+export interface Pen { era: number | null; arms: PenArm[]; closer?: string }
 /** 그 경기 전날까지 본 투수의 폼과 최근 등판 다섯 번 */
 export interface ArmForm { form: Form | null; streaks: Streak[]; outings: OutingCell[] }
 export interface Match { id: string; time: string; state: Fixture["state"]; pre?: boolean; sides: [Side, Side] }
