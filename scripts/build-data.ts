@@ -1,5 +1,5 @@
 /** data/ 에 쌓인 타석으로 화면용 JSON(public/data)을 만든다. npm run dev·build 때 자동으로 실행된다. */
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Batter, Day, Detail, Fixture, Index, Kind, Match, Now, Pa, PaRow, Season, Side, Summary } from "../src/lib/types.ts";
 import { hitChance, type Count } from "../src/lib/hit.ts";
@@ -121,6 +121,13 @@ function armOf(team: string, name: string, hand: ReturnType<typeof handOf>, date
   const id = arms.page(team, name);
   return { name, hand, id, ...(id && arms.at(id, date)) };
 }
+/** 그날(없으면 그 전 마지막 날)의 1군 명단. 말소된 투수를 불펜에서 빼는 데 쓴다 */
+const rosterFile = join(DATA, "starter", `roster_${season}.json`);
+const roster: Record<string, Record<string, string[]>> = existsSync(rosterFile) ? JSON.parse(readFileSync(rosterFile, "utf8")) : {}, rosterDays = Object.keys(roster).sort();
+function penOf(team: string, date: string) {
+  const names = rosterDays.findLast((d) => d <= date && roster[d][team]);
+  return arms.pen(team, date, names ? new Set(roster[names][team]) : null);
+}
 function side(date: string, team: string, opp: string, sp: string, names: string[] | null, confirmed: boolean): Side {
   const hand = sp ? handOf(opp, sp) : null;
   const seasonStart = `${season}-01-01`;
@@ -138,7 +145,7 @@ function side(date: string, team: string, opp: string, sp: string, names: string
       hand: hand ? line(vs) : null, sp: sp ? line(kindsOf(past.filter((x) => x.opp === opp && x.pitcher === sp))) : null,
     };
   });
-  return { team, confirmed, batters, recent: line(recents), hand: line(hands), against: sp ? armOf(opp, sp, hand, date) : null };
+  return { team, confirmed, batters, recent: line(recents), hand: line(hands), against: sp ? armOf(opp, sp, hand, date) : null, pen: penOf(team, date) };
 }
 const before = (team: string, date: string) => lastLineup.get(team)?.filter((x) => x.date < date).at(-1)?.names ?? null;
 const stateOf = (g: Day[string] | undefined, f: Partial<Fixture>) => (g?.state === "종료" ? "종료" : f.state ?? g?.state ?? "예정");
@@ -194,7 +201,7 @@ for (const date of [...new Set([...dates(season), ...Object.keys(fixtures), ...s
 }
 /** 라인업이 없는 먼 경기에 쓸, date 경기 전 현재의 팀별 타선과 투수 폼 */
 const nowAt = (date: string): Now => ({
-  date, teams: Object.fromEntries([...lastLineup.keys()].map((t) => { const s = side(date, t, "", "", before(t, date), false); return [t, { batters: s.batters, recent: s.recent }]; })),
+  date, teams: Object.fromEntries([...lastLineup.keys()].map((t) => { const s = side(date, t, "", "", before(t, date), false); return [t, { batters: s.batters, recent: s.recent, pen: s.pen! }]; })),
   arms: Object.fromEntries(arms.starters(date).map((p) => [p.id, { hand: p.hand, ...arms.at(p.id, date) }])),
 });
 writeFileSync(join(OUT, "now.json"), JSON.stringify(nowAt(new Date(Date.parse(through) + 864e5).toISOString().slice(0, 10))));

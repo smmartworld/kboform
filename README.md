@@ -62,6 +62,7 @@ npm run collect -- --pitchers   # 지난 경기의 투수 기록과 타자의 �
 ```
 node scripts/starter/evaluate.mjs 2027   # 적중률 확인
 node scripts/starter/train.mjs 2027      # 새 시즌으로 다시 학습
+node scripts/starter/opening.mjs 2027    # 개막 5경기 추정을 다시 학습 (자료는 data/starter/opening_train.json)
 ```
 
 비시즌에 시즌 중 화면을 보려면 주소 뒤에 `#trial`을 붙입니다.

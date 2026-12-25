@@ -64,3 +64,20 @@ test("선발을 바꿔 가정하면 선수 번호도 바뀐 투수의 것이다"
   assert.deepEqual([s.name, s.pid, s.kind], ["다", "다", "local"]);
 });
 test("이닝 표기", () => { assert.deepEqual(["5", "4 1/3", "2/3", "5⅔", ""].map(outsOf), [15, 13, 2, 17, 0]); });
+test("상대 팀 전적은 그 팀을 상대한 등판만 센다", () => {
+  const f = season(laps(five, 25), 5);
+  for (const i of [0, 5]) f.games[i] = { ...f.games[i], away: "두산" };
+  const b = open(f);
+  assert.deepEqual(b.against("삼성", "가", "두산", b.today), { n: 2, outs: 36, era: 3 });
+  assert.equal(b.against("삼성", "나", "두산", b.today).n, 0);
+});
+test("개막 직후에는 시범경기 추정을 쓰고, 5경기를 치르면 쓰지 않는다", () => {
+  const guess = (g: SGame) => [g.id, { pick: "나", ranked: [{ name: "나", p: 0.6, rest: 5, date: "2027-03-30", outs: 12 }, { name: null, p: 0.1 }] }];
+  const f = season(["가"], 4); f.opening = { 삼성: { pids: { 나: "77" }, games: Object.fromEntries(f.games.slice(1).map(guess)) } };
+  const b = open(f), s = b.starter(b.get("g1")!, "h");
+  assert.deepEqual([s.name, s.pid, s.kind, s.spring, s.p], ["나", "77", "pred", true, 0.6]);
+  assert.equal(b.rotation("삼성", b.today).ready, false);
+  const late = season(laps(five, 25), 5); late.opening = { 삼성: { pids: {}, games: Object.fromEntries(late.games.slice(25).map(guess)) } };
+  const l = open(late);
+  assert.equal(l.starter(l.get("g25")!, "h").spring, undefined);
+});

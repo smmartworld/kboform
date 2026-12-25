@@ -1,5 +1,6 @@
 import { applyChanges, baseName, dayNum, forecast, isoDay, OTHER, startsOf, teamGames, type TeamGame } from "./engine.js";
 import type { Change, Ranked, SeasonFile, SGame, StartLine } from "./starter-types.ts";
+import { innings } from "./pitch.ts";
 import { TEAMS } from "./types.ts";
 
 /** 열 경기를 넘어가면 이름을 맞힐 확률이 20% 아래라, 한 명을 짚지 않고 후보와 예상 전력만 보여준다 */
@@ -11,6 +12,8 @@ export interface Starter {
   team: string; name: string | null; pid: string | null;
   kind: "done" | "official" | "admin" | "local" | "pred" | "other" | "far" | "none"; label: string;
   p?: number; top?: Ranked; ranked?: Ranked[]; rest: number | null;
+  /** 시범경기 등판만 보고 추정한 개막 직후 선발 */
+  spring?: boolean;
 }
 export interface RotationCell {
   id: string; date: string; opp: string; home: boolean; name: string | null; rest: number | null; first: boolean; p: number | null;
@@ -85,7 +88,7 @@ export class Book {
       for (const g of this.list(team)) if (g.sp && g.line.pid) m.set(g.sp, g.line.pid);
       return m;
     });
-    return ids.get(name) ?? null;
+    return ids.get(name) ?? this.file.opening?.[team]?.pids[name] ?? null;
   }
 
   starter(g: SGame, side: "a" | "h"): Starter {
@@ -101,6 +104,8 @@ export class Book {
     if (g.pre) return make(null, "none", "선발");
     const p = this.near(team)[g.id];
     if (!p) {
+      const early = this.early(team, g);
+      if (early) return make(early.top.name, "pred", "예상 선발", { ...early, p: early.top.p, rest: null, spring: true });
       const ready = g.status === "예정" && g.date >= this.today && startsOf(this.list(team)).length >= 5;
       return ready ? make(null, "far", "아직 후보 단계", { ranked: this.far(team)[g.id]?.ranked }) : make(null, "none", "선발");
     }
@@ -108,6 +113,14 @@ export class Book {
     if (!top) return make(null, "none", "선발");
     if (top.name === OTHER) return make(null, "other", "대체 선발 예상", { p: top.p, top, ranked: p.ranked });
     return make(top.name, "pred", "예상 선발", { p: top.p, top, ranked: p.ranked, rest: top.rest });
+  }
+
+  /** 5경기를 치르기 전, 시범경기로 추정한 선발. 직접 넣은 가정과는 섞지 않는다 */
+  private early(team: string, g: SGame): { top: Ranked; ranked: Ranked[] } | null {
+    const o = g.status === "예정" && g.date >= this.today ? this.file.opening?.[team]?.games[g.id] : undefined;
+    if (!o?.pick) return null;
+    const ranked = o.ranked.map((x): Ranked => ({ name: x.name ?? OTHER, p: x.p, rest: null, missed: null, note: x.name ? `${slash(x.date!)} 시범경기 ${innings(x.outs!)}이닝` : "시범경기에서 길게 던지지 않은 투수" }));
+    return { top: ranked.find((x) => x.name === o.pick)!, ranked };
   }
 
   private restBefore(team: string, name: string | null, date: string): number | null {
@@ -119,6 +132,11 @@ export class Book {
   starts(team: string, name: string, before: string) {
     const all = this.played(team, before).filter((g) => g.sp === name);
     return all.map((g, i) => ({ ...g, rest: i ? g.day - all[i - 1].day - 1 : null }));
+  }
+  /** 이번 시즌 그 팀을 상대한 선발 등판 */
+  against(team: string, name: string, opp: string, before: string): { n: number; outs: number; era: number | null } {
+    const l = this.starts(team, name, before).filter((g) => g.status === "종료" && g.opp === opp), outs = l.reduce((a, g) => a + outsOf(g.line.ip), 0);
+    return { n: l.length, outs, era: outs ? (l.reduce((a, g) => a + (g.line.er ?? 0), 0) * 27) / outs : null };
   }
   /** 리그 선발 전체의 FIP가 ERA와 같아지도록 맞추는 상수 */
   private startersFip(): number {
@@ -179,7 +197,7 @@ export class Book {
 
   // ── 로테이션 ────────────────────────────────────────────────────────────
   /** date 앞의 다섯 경기와, date부터 다섯 경기. 지난 날짜면 아랫줄도 실제 선발이다 */
-  rotation(team: string, date: string): { past: RotationCell[]; next: RotationCell[]; flags: Flag[] } {
+  rotation(team: string, date: string): { past: RotationCell[]; next: RotationCell[]; flags: Flag[]; /** 순번을 말할 만큼 경기를 치렀는지 */ ready: boolean } {
     return this.once(`rot|${team}|${date}`, () => {
       const starts = this.played(team, date), last = new Map<string, number>();
       const cell = (g: TeamGame, name: string | null, p: number | null): RotationCell => {
@@ -220,7 +238,7 @@ export class Book {
           else if (c.rest !== null && c.rest >= 19) flags.push({ kind: "new", text: `${c.name} ${c.rest + 1}일 만` });
         }
       }
-      return { past, next, flags };
+      return { past, next, flags, ready };
     });
   }
 }
@@ -237,6 +255,7 @@ export function sixMan(starts: string[]): boolean {
 
 /** 후보 한 명을 고른 근거 */
 export function reason(x: Ranked): string {
+  if (x.note) return x.note;
   if (x.name === OTHER) return "최근 선발이 아닌 투수";
   const parts: string[] = [];
   if (x.off !== undefined) parts.push(`${slash(isoDay(x.off))} 말소`);

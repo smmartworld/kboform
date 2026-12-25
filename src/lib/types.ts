@@ -1,4 +1,5 @@
-export const TEAMS = ["삼성", "LG", "KT", "KIA", "두산", "한화", "NC", "롯데", "SSG", "키움"] as const;
+/** 화면에 늘어놓는 순서. 성우가 정한 순서라 순위와 상관없이 고정이다 */
+export const TEAMS = ["삼성", "두산", "KT", "SSG", "LG", "NC", "한화", "롯데", "KIA", "키움"] as const;
 export const CODE: Record<string, string> = {
   삼성: "SS", LG: "LG", KT: "KT", KIA: "HT", 두산: "OB", 한화: "HH", NC: "NC", 롯데: "LT", SSG: "SK", 키움: "WO",
 };
@@ -42,14 +43,17 @@ export interface Detail { pas: Pa[]; before: Line; curve: [string, number][]; no
 
 /** 경기 화면. 모든 값은 그 경기 전날까지의 기록으로 계산한다 */
 export interface Batter { id: string | null; name: string; strip: Cell[]; lately: string[]; streaks: Streak[]; ops: number | null; form: Form | null; hit: { pa: number; game: number } | null; hand: Line | null; sp: Line | null }
-export interface Side { team: string; confirmed: boolean; batters: Batter[]; recent: Line; hand: Line; against: ({ name: string; hand: Hand | null; id: string | null } & Partial<ArmForm>) | null }
+export interface Side { team: string; confirmed: boolean; batters: Batter[]; recent: Line; hand: Line; against: ({ name: string; hand: Hand | null; id: string | null } & Partial<ArmForm>) | null; /** 이 팀의 불펜 */ pen?: Pen }
+/** 그 경기 전까지 본 불펜. last는 직전 이레의 등판 [날짜, 투구 수, 아웃, 실점] */
+export interface PenArm { id: string; name: string; era: number | null; s: number; h: number; last: [string, number, number, number][] }
+export interface Pen { era: number | null; arms: PenArm[] }
 /** 그 경기 전날까지 본 투수의 폼과 최근 등판 다섯 번 */
 export interface ArmForm { form: Form | null; streaks: Streak[]; outings: OutingCell[] }
 export interface Match { id: string; time: string; state: Fixture["state"]; pre?: boolean; sides: [Side, Side] }
 /** lineups/<날짜>.json. 하루치 경기의 양 팀 타선과 상대 선발 */
 export type DayLineups = Match[];
 /** now.json. 라인업과 선발이 아직 없는 먼 경기에 쓰는, 기준일 현재의 팀별 직전 타선과 투수 폼 */
-export interface Now { date: string; teams: Record<string, { batters: Batter[]; recent: Line }>; arms: Record<string, ArmForm & { hand: Hand | null }> }
+export interface Now { date: string; teams: Record<string, { batters: Batter[]; recent: Line; pen: Pen }>; arms: Record<string, ArmForm & { hand: Hand | null }> }
 
 /** 투수 화면 */
 export type Role = "선발" | "불펜";

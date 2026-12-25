@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { TextDecoder } from 'node:util';
 import { teamGames, startsOf, candidates, rainedOut, offRoster, dayNum, OTHER, FEATURES, MIN_STARTS } from '../../src/lib/engine.js';
 
-export const TEAMS = ['삼성', 'LG', 'KT', 'KIA', '두산', '한화', 'NC', '롯데', 'SSG', '키움'];
+export const TEAMS = ['삼성', '두산', 'KT', 'SSG', 'LG', 'NC', '한화', '롯데', 'KIA', '키움'];
 const root = new URL('../../', import.meta.url);
 export const readJson = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
 

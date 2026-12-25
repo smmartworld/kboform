@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ArmForm, DayLineups, Hand, Index, Line, Match, Now, Side } from "@/lib/types";
+import type { ArmForm, DayLineups, Hand, Index, Line, Match, Now, Pen, Side } from "@/lib/types";
 import type { Book, Starter } from "@/lib/book";
 import { outsOf, slash } from "@/lib/book";
-import { innings } from "@/lib/pitch";
+import { era, innings, gap, restOf } from "@/lib/pitch";
+import { TEAMS } from "@/lib/types";
 import type { SGame } from "@/lib/starter-types";
 import Assume from "./Assume";
 import Month from "./Month";
@@ -31,8 +32,9 @@ export default function Games({ index, state, team, pickTeam, date: asked, id, t
   const bats = tab === "bats" || tab === "home" || tab === "away"; // 예전 주소의 home·away도 타선으로 연다
   const side = tab === "home" || tab === "away" ? tab : pick;
   const to = (d: string, g?: string) => { location.hash = `games/${d}${g || bats ? `/${g ?? ""}` : ""}${bats ? "/bats" : ""}`; };
-  const mine = (g: SGame) => (g.away === team || g.home === team ? 0 : 1);
-  const list = book.on(date).sort((a, b) => mine(a) - mine(b)), g = list.find((x) => x.id === id) ?? list[0];
+  // 응원팀 경기를 맨 앞에, 나머지는 정해 둔 팀 순서대로
+  const place = (g: SGame) => Math.min(...[g.away, g.home].map((t) => (t === team ? -1 : TEAMS.indexOf(t as never))));
+  const list = book.on(date).sort((a, b) => place(a) - place(b) || a.no - b.no), g = list.find((x) => x.id === id) ?? list[0];
   const opening = book.games[0]?.date, wait = opening && book.today < opening && !trial ? Math.round((Date.parse(opening) - Date.parse(book.today)) / 864e5) : 0;
   const nextDay = [...book.file.pre, ...book.games].map((x) => x.date).filter((d) => d > date).sort()[0];
   return (
@@ -89,11 +91,14 @@ function Game({ g, index, state, book, team, date, bats, side }: { g: SGame; ind
     if (x?.id === s.pid && x.outings) return { hand: x.hand, form: x.form ?? null, streaks: x.streaks ?? [], outings: x.outings };
     return date >= book.today && !g.pre ? now?.arms[s.pid] ?? null : null;
   };
-  const make = (t: string): Side | null => { const x = date >= book.today && !g.pre ? now?.teams[t] : null; return x ? { team: t, confirmed: false, batters: x.batters, recent: x.recent, hand: x.recent, against: null } : null; };
+  const make = (t: string): Side | null => { const x = date >= book.today && !g.pre ? now?.teams[t] : null; return x ? { team: t, confirmed: false, batters: x.batters, recent: x.recent, hand: x.recent, against: null, pen: x.pen } : null; };
   const sides: [Side | null, Side | null] = found?.sides ?? [make(g.away), make(g.home)];
   const arms = [arm(a, 1), arm(h, 0)] as const, base = `#games/${date}/${g.id}`;
   const when = date === book.today ? "오늘" : `${day(date)} (${WEEK[new Date(date).getUTCDay()]})`;
   const past = date < book.today; // 앞날의 경기는 오늘 기준 로테이션 위에서 본다
+  // 불펜은 그 경기 바로 앞까지의 등판을 알 때만 보여준다. 사이에 남은 경기가 있으면 누가 던질지 모른다
+  const fresh = (t: string) => past || !book.list(t).some((x) => (x.status === "예정" || x.status === "진행") && x.date >= book.today && x.date < date);
+  const pens = !g.pre && g.status !== "취소" && fresh(g.away) && fresh(g.home) && (past || Math.abs(gap(date, now?.date ?? "2000-01-01")) <= 4);
   const over = g.status === "종료" || g.status === "노게임";
   return (
     <article className="match">
@@ -114,6 +119,7 @@ function Game({ g, index, state, book, team, date, bats, side }: { g: SGame; ind
             )}
             <Candidates g={g} a={a} h={h} book={book} />
             <Glance g={g} sides={sides} loading={match === undefined && known} index={index} base={base} />
+            {pens && <Bullpen g={g} pens={[sides[0]?.pen, sides[1]?.pen]} />}
             {!g.pre && !past && book.played(g.away, date).length > 0 && (
               <a className="rota-link" href="#rotation"><span><b>{g.away}</b><Flags flags={book.rotation(g.away, book.today).flags.slice(0, 2)} /></span><span><b>{g.home}</b><Flags flags={book.rotation(g.home, book.today).flags.slice(0, 2)} /></span><em>로테이션 보기</em></a>
             )}
@@ -152,6 +158,35 @@ function Glance({ g, sides, loading, index, base }: { g: SGame; sides: [Side | n
       <ul className="legend mini-legend"><li><i className="sw hr" />홈런</li><li><i className="sw xb" />2·3루타</li><li><i className="sw hit1" />단타</li><li><i className="sw walk" />볼넷</li><li><i className="sw k" />삼진</li><li><i className="sw" />아웃</li></ul>
       <p className="fine">숫자는 {g.pre ? "시범경기 " : ""}최근 20타석 OPS, 오른쪽 칸이 최신이에요. {x?.confirmed && y?.confirmed ? "" : "라인업 발표 전인 팀은 직전 경기 라인업이에요. "}{old && `새 시즌 기록이 쌓이기 전이라 ${index.season}년 마지막 타석을 보여줘요.`}</p>
       <a className="link" href={`${base}/bats`}>타석 결과와 상대 전적 자세히 보기</a>
+    </section>
+  );
+}
+
+/** 두 팀의 주요 불펜과 최근 사흘 투구 수. 칸이 진할수록 많이 던졌다 */
+function Bullpen({ g, pens }: { g: SGame; pens: [Pen | undefined, Pen | undefined] }) {
+  if (!pens.some((p) => p?.arms.length)) return null;
+  const days = [3, 2, 1].map((n) => new Date(Date.parse(g.date) - n * 864e5).toISOString().slice(0, 10));
+  return (
+    <section className="part bullpen"><h2>불펜 상태</h2>
+      <div className="g-row">{pens.map((p, i) => {
+        const team = i ? g.home : g.away;
+        return (
+          <div key={team}>
+            <div className="pen-top"><Logo team={team} /><b>{team}</b><em><small>ERA</small> {era(p?.era ?? null)}</em></div>
+            <div className="pen-days" aria-hidden="true">{days.map((d) => <span key={d}>{WEEK[new Date(d).getUTCDay()]}</span>)}</div>
+            <ul>{p?.arms.map((x) => {
+              const list = x.last.map(([date, np]) => ({ date, np })), rest = restOf(list, g.date), thrown = days.map((d) => list.filter((y) => y.date === d).reduce((a, y) => a + y.np, 0));
+              return (
+                <li key={x.id}><a href={`#p${x.id}`}>
+                  <span><b>{x.name}</b><small className={rest.tired ? "tired" : ""}>{rest.tired ? rest.text : x.s > x.h ? `${x.s}세이브` : x.h ? `${x.h}홀드` : `ERA ${era(x.era)}`}</small></span>
+                  <span className="pen-cells" role="img" aria-label={`최근 사흘 투구 수 ${thrown.join(", ")}`}>{thrown.map((n, k) => <i key={k} className={n >= 25 ? "p3" : n >= 15 ? "p2" : n ? "p1" : ""}>{n || ""}</i>)}</span>
+                </a></li>
+              );
+            })}</ul>
+          </div>
+        );
+      })}</div>
+      <p className="fine">최근 자주 나온 다섯 명이고, 숫자는 {days.map((d) => WEEK[new Date(d).getUTCDay()]).join("·")}요일에 던진 공 개수예요.</p>
     </section>
   );
 }

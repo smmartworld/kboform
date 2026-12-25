@@ -8,8 +8,8 @@ export const num = (v: number | null, d: number) => (v === null ? "-" : v.toFixe
 
 /** 예고 선발이 없는 경기에만 나오는 후보와 확률 */
 export function Candidates({ g, a, h, book }: { g: SGame; a: Starter; h: Starter; book: Book }) {
-  const far = a.kind === "far" || h.kind === "far";
-  if (!a.ranked && !h.ranked) return g.status === "예정" && !g.pre && !a.name && !h.name ? <p className="note">팀마다 5경기를 치르면 예측을 시작해요. 그 전에는 예고 선발만 보여줘요.</p> : null;
+  const far = a.kind === "far" || h.kind === "far", spring = a.spring || h.spring, hits = book.file.openingAccuracy;
+  if (!a.ranked && !h.ranked) return g.status === "예정" && !g.pre && !a.name && !h.name ? <p className="note">개막 5경기 선발은 시범경기가 끝나면 추정해서 보여줘요.</p> : null;
   const col = (s: Starter) => (
     <div>
       <h3><Logo team={s.team} />{s.team}</h3>
@@ -28,6 +28,7 @@ export function Candidates({ g, a, h, book }: { g: SGame; a: Starter; h: Starter
   return (
     <section className="part"><h2>선발 확률</h2>
       {far && <p className="dim">열 경기 넘게 남아서 한 명을 짚기는 일러요. 지금 로테이션으로 본 후보와 전력만 참고하세요.</p>}
+      {spring && <p className="dim">개막 직후라 시범경기 등판만 보고 추정했어요.{hits && ` 지난 시즌들로 시험해보니 개막전은 ${Math.round(hits.bySlot[0] * 100)}%, 5차전은 ${Math.round(hits.bySlot[4] * 100)}% 맞았어요.`}</p>}
       <div className="pair">{col(a)}{col(h)}</div>
     </section>
   );
@@ -42,12 +43,15 @@ export function Versus({ g, a, h, book }: { g: SGame; a: Starter; h: Starter; bo
     ["평균자책점", (s) => s.era, -1, (v) => num(v, 2)], ["FIP", (s) => s.fip, -1, (v) => num(v, 2)], ["WHIP", (s) => s.whip, -1, (v) => num(v, 2)], ["WAR 추정", (s) => s.war, 1, (v) => num(v, 1)],
     ["삼진율", (s) => s.k, 1, (v) => (v === null ? "-" : `${num(v, 1)}%`)], ["사사구율", (s) => s.bb, -1, (v) => (v === null ? "-" : `${num(v, 1)}%`)],
   ];
+  const p = a.name ? book.against(a.team, a.name, g.home, g.date) : null, q = h.name ? book.against(h.team, h.name, g.away, g.date) : null;
+  const met = (l: typeof p) => (l?.n ? <><span>{num(l.era, 2)}</span><small>{l.n}경기 {innings(l.outs)}이닝</small></> : <small>{l ? "올해 첫 대결" : "-"}</small>);
   return (
     <table className="versus-table"><thead className="sr"><tr><th>{a.name ?? "미정"}</th><th>시즌 기록</th><th>{h.name ?? "미정"}</th></tr></thead><tbody>
       {rows.map(([t, f, good, show]) => {
         const v = x?.n ? f(x) : null, w = y?.n ? f(y) : null, best = (p: number | null, q: number | null) => (good && p !== null && q !== null && show(p) !== show(q) && (good > 0 ? p > q : p < q) ? "best" : undefined);
         return <tr key={t}><td className={best(v, w)}><span>{v === null ? "-" : show(v)}</span></td><th scope="row">{t}</th><td className={best(w, v)}><span>{w === null ? "-" : show(w)}</span></td></tr>;
       })}
+      {(p?.n || q?.n) ? <tr className="met"><td>{met(p)}</td><th scope="row">이 팀 상대 ERA</th><td>{met(q)}</td></tr> : null}
     </tbody></table>
   );
 }

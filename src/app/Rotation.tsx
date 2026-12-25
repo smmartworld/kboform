@@ -19,25 +19,27 @@ export default function Rotation({ state, team, sub }: { state: StarterState; te
   if (!book) return <>{tabs}<p className="empty">{state.failed ? "선발 데이터를 불러오지 못했어요. 새로고침해보세요." : "불러오는 중"}</p></>;
   if (hit) return <>{tabs}<Hits file={book.file} seasons={state.info!.seasons} /></>;
 
-  const list = TEAMS.map((t) => ({ team: t as string, flags: book.rotation(t, book.today).flags, ready: book.played(t, book.today).length > 0 }));
-  if (!list.some((x) => x.ready)) return <>{tabs}<p className="note">개막하면 팀별 로테이션이 나와요. 팀마다 5경기를 치를 때까지는 예고 선발만 보여줘요.</p></>;
+  const list = TEAMS.map((t) => ({ team: t as string, flags: book.rotation(t, book.today).flags, ready: book.played(t, book.today).length > 0 || !!book.file.opening?.[t] }));
+  if (!list.some((x) => x.ready)) return <>{tabs}<p className="note">시범경기가 끝나면 팀별 개막 로테이션을 추정해서 보여줘요. 팀마다 5경기를 치르면 그때부터 실제 순번으로 바뀌어요.</p></>;
+  // 개막 첫 주에는 순번이랄 게 없어서 꼬임 표시와 골라 보기를 빼고 추정이라는 말만 한 번 한다
+  const early = !TEAMS.some((t) => book.rotation(t, book.today).ready), pct5 = book.file.openingAccuracy?.bySlot;
   const has = (f: Flag[], k: Filter) => k === "all" || f.some((x) => x.kind === k);
   const count = (k: Filter) => list.filter((x) => has(x.flags, k)).length;
-  // 응원팀을 맨 위에, 그다음은 꼬인 팀부터
-  const weight = (f: Flag[]) => f.reduce((a, x) => a + (x.kind === "odd" ? 10 : 1), 0);
-  const rows = list.filter((x) => has(x.flags, filter)).sort((a, b) => +(b.team === team) - +(a.team === team) || weight(b.flags) - weight(a.flags));
+  // 응원팀을 맨 위에, 나머지는 정해 둔 팀 순서대로. 꼬인 팀은 위의 버튼으로 골라 본다
+  const rows = list.filter((x) => has(x.flags, filter)).sort((a, b) => +(b.team === team) - +(a.team === team));
   return (
     <>
       {tabs}
       <h1 className="page">10개 팀 로테이션</h1>
+      {early ? <p className="dim">시범경기 등판만 보고 추정한 개막 5경기 선발이에요. 퍼센트는 그 투수가 나올 확률이에요.{pct5 && ` 지난 시즌들로 시험해보니 개막전은 ${pct(pct5[0])}, 5차전은 ${pct(pct5[4])} 맞았어요.`}</p> : <>
       <p className="dim">윗줄은 지난 5경기, 아랫줄은 앞으로 5경기예요. 순번이 바뀐 자리만 주황색으로 칠했어요.</p>
       <div className="chips" role="group" aria-label="골라 보기">
         {([["all", "전체"], ["odd", "꼬임·6선발"], ["four", "4일턴"], ["new", "새 선발"]] as [Filter, string][]).map(([k, t]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{t} {count(k)}</button>)}
       </div>
-      <Key />
-      <div className="rotas">{rows.map((x) => <RotationGrid key={x.team} book={book} team={x.team} date={book.today} />)}</div>
+      <Key /></>}
+      <div className="rotas">{rows.map((x) => <RotationGrid key={x.team} book={book} team={x.team} date={book.today} quiet={early} />)}</div>
       {!rows.length && <p className="empty">지금은 해당하는 팀이 없어요.</p>}
-      <p className="fine">날짜 옆 숫자는 며칠 쉬고 나오는지예요. 예상 선발의 확률이 35%보다 낮으면 미정으로 두고, 칸을 누르면 후보와 확률이 나와요. 새 선발은 이번 시즌 첫 선발이거나 20일 넘게 쉬고 나온 투수예요.</p>
+      <p className="fine">{!early && "날짜 옆 숫자는 며칠 쉬고 나오는지예요. "}예상 선발의 확률이 35%보다 낮으면 미정으로 두고, 칸을 누르면 후보와 확률이 나와요.{!early && " 새 선발은 이번 시즌 첫 선발이거나 20일 넘게 쉬고 나온 투수예요."}</p>
     </>
   );
 }

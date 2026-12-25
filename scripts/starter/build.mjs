@@ -1,9 +1,10 @@
 // data/ 의 원본을 화면이 읽는 public/data/starter/*.json 으로 바꾼다.   node scripts/starter/build.mjs
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
-import { offRoster, isoDay, dayNum } from '../../src/lib/engine.js';
+import { applyChanges, offRoster, isoDay, dayNum } from '../../src/lib/engine.js';
 import { TEAMS, readJson, loadGames, loadRoster, separate } from './lib.mjs';
 import { evaluate } from './evaluate.mjs';
 import { replay } from './replay.mjs';
+import { opening } from './opening.mjs';
 
 const root = new URL('../../', import.meta.url);
 mkdirSync(new URL('public/data/starter/', root), { recursive: true });
@@ -14,7 +15,7 @@ const csv = (p) => {
   return rows.map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] ?? ''])));
 };
 const num = (v) => (v === '' || v === undefined ? null : +v);
-const model = readJson('data/starter/model.json');
+const model = readJson('data/starter/model.json'), openingModel = readJson('data/starter/opening.json'), ids = readJson('data/pitchers.json');
 // 비시즌에 화면을 체험할 때 되돌아가는 날
 const REPLAY_DAY = '2026-08-19';
 const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -54,6 +55,7 @@ for (const season of seasons) {
       off[t] = Object.fromEntries(Object.entries(offRoster(roster, t, dayNum(last))).map(([n, d]) => [n, isoDay(d)]));
     }
   }
+  const changes = overrides.filter((o) => !o.date || o.date.startsWith(String(season)));
   let accuracy = null;
   if (season === model.trainedOn) {
     if (existsSync(file(`data/starter/accuracy_${season}.json`))) accuracy = readJson(`data/starter/accuracy_${season}.json`);
@@ -63,7 +65,7 @@ for (const season of seasons) {
   write(`public/data/starter/season-${season}.json`, {
     season, games, pre, off, accuracy,
     rosterDate: last ?? null,
-    changes: overrides.filter((o) => !o.date || o.date.startsWith(String(season))),
+    changes, opening: opening(season, applyChanges(games, changes), pre, today, openingModel.weights, ids), openingAccuracy: openingModel.accuracy,
   });
 }
 
