@@ -160,7 +160,8 @@ function Arm({ s, arm, book, g }: { s: Starter; arm: ArmNow; book: Book; g: SGam
   const st = s.name && !g.pre ? book.stats(s.team, s.name, g.date) : null, mine = s.team === g.away ? g.a : g.h;
   return (
     <div className="arm-card">
-      <span className="t"><Logo team={s.team} />{s.team} {s.label}{s.p !== undefined && s.name && <b className="p">{Math.round(s.p * 100)}%</b>}</span>
+      <Logo team={s.team} />
+      <span className="t">{s.team} {s.label}{s.p !== undefined && s.name && <b className="p">{Math.round(s.p * 100)}%</b>}</span>
       {s.name ? (s.pid ? <a className="name" href={`#p${s.pid}`}>{s.name}</a> : <span className="name">{s.name}</span>) : <span className="name none">미정</span>}
       <span className="sub-line">{[arm?.hand && !/\([좌우]\)/.test(s.name ?? "") && HAND[arm.hand], s.rest !== null && `${s.rest}일 휴식`].filter(Boolean).join(", ") || "\u00a0"}</span>
       {s.name && !g.pre && <span className="sub-line rank">{book.rank(s.team, s.name, g.date)}</span>}
